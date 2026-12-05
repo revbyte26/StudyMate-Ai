@@ -1,0 +1,2587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StudyMate AI — Your Personal Smart Study Assistant</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Client-Side Document Parsers: PDF.js, JSZip (for PPTX/DOCX), Mammoth.js (for DOCX) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    }
+                }
+            }
+        };
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+    </script>
+    <style>
+        /* 3D Flashcard Flip Animation */
+        .perspective-1000 { perspective: 1000px; }
+        .transform-style-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Custom Confirmation Modal -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-100">
+            <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div class="p-2 bg-rose-50 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900" id="modal-title">Confirm Action</h3>
+            </div>
+            <p class="text-sm text-slate-600 mb-6" id="modal-message">Are you sure you want to proceed?</p>
+            <div class="flex justify-end gap-3">
+                <button id="modal-cancel" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancel</button>
+                <button id="modal-confirm" class="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm transition-colors">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- API Configuration & Architecture Security Modal -->
+    <div id="api-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                        <i data-lucide="shield-check" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Gemini API & Security</h3>
+                        <p class="text-xs text-slate-500">AI Studio Runtime & Server Deployment Info</p>
+                    </div>
+                </div>
+                <button onclick="closeApiModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-blue-50/80 border border-blue-200/80 mb-4 space-y-1.5">
+                <div class="flex items-center gap-2 text-blue-900 text-xs font-bold">
+                    <i data-lucide="lock" class="w-4 h-4 text-blue-600"></i>
+                    <span>Zero-Exposure Secret Management</span>
+                </div>
+                <p class="text-xs text-blue-800 leading-relaxed">
+                    In this environment, Gemini API calls execute automatically without hardcoding secrets. For GitHub + Vercel deployment, use the server-side <code class="bg-blue-100 px-1 rounded">api/gemini.js</code> proxy with <code class="bg-blue-100 px-1 rounded">GEMINI_API_KEY</code> stored in Vercel Environment Variables.
+                </p>
+            </div>
+
+            <div class="space-y-2.5 mb-5">
+                <label for="custom-api-key" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">Optional Local Testing API Key</label>
+                <input type="password" id="custom-api-key" placeholder="AIzaSy... (Leave blank in AI Studio)"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50 focus:bg-white">
+                <p class="text-[11px] text-slate-400">Saved only in local browser session storage if entered manually; never committed to GitHub.</p>
+            </div>
+
+            <div class="flex justify-end gap-2.5">
+                <button onclick="clearCustomApiKey()" class="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Use Default</button>
+                <button onclick="saveCustomApiKey()" class="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-purple-600 hover:opacity-95 rounded-xl shadow-sm transition-all">Save Config</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== SIDEBAR NAVIGATION (DESKTOP) ==================== -->
+    <aside class="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-slate-200/80 z-30">
+        <!-- StudyMate AI Logo -->
+        <div class="h-16 px-6 flex items-center gap-3 border-b border-slate-100 cursor-pointer" onclick="switchTab('dashboard')">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-200">
+                <i data-lucide="sparkles" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <div class="flex items-center gap-1.5">
+                    <span class="font-display font-extrabold text-lg tracking-tight text-slate-900">StudyMate <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600">AI</span></span>
+                </div>
+                <p class="text-[11px] text-slate-400 font-medium -mt-0.5">Personal Smart Study Assistant</p>
+            </div>
+        </div>
+
+        <!-- Active Material Selector in Sidebar -->
+        <div class="px-4 pt-4 pb-2">
+            <div class="p-3 rounded-xl bg-gradient-to-br from-blue-50/90 to-purple-50/90 border border-indigo-100">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Active Study Context</span>
+                    <span id="sidebar-material-badge" class="px-1.5 py-0.5 rounded bg-white text-indigo-600 text-[10px] font-bold border border-indigo-100">Ready</span>
+                </div>
+                <select id="global-material-select" onchange="setActiveMaterial(this.value)" class="w-full mt-1 px-2.5 py-1.5 rounded-lg bg-white border border-indigo-200/80 text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500">
+                    <!-- Populated dynamically -->
+                </select>
+            </div>
+        </div>
+
+        <!-- Sidebar Navigation Links -->
+        <nav class="flex-1 px-4 py-3 space-y-1 overflow-y-auto">
+            <p class="px-3 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Study Studio</p>
+            <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn active w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-sm">
+                <span class="flex items-center gap-2.5"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> Main Dashboard</span>
+            </button>
+            <button onclick="switchTab('materials')" data-tab="materials" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100/80 transition-all">
+                <span class="flex items-center gap-2.5"><i data-lucide="folder-up" class="w-4 h-4 text-blue-600"></i> Study Materials</span>
+                <span id="badge-materials" class="px-2 py-0.5 text-[10px] rounded-full bg-blue-50 text-blue-700 font-bold">0</span>
+            </button>
+            <button onclick="switchTab('notes')" data-tab="notes" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100/80 transition-all">
+                <span class="flex items-center gap-2.5"><i data-lucide="file-text" class="w-4 h-4 text-purple-600"></i> AI Notes Generator</span>
+                <span id="badge-notes" class="px-2 py-0.5 text-[10px] rounded-full bg-purple-50 text-purple-700 font-bold">0</span>
+            </button>
+            <button onclick="switchTab('flashcards')" data-tab="flashcards" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100/80 transition-all">
+                <span class="flex items-center gap-2.5"><i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i> Flashcards</span>
+                <span id="badge-flashcards" class="px-2 py-0.5 text-[10px] rounded-full bg-indigo-50 text-indigo-700 font-bold">0</span>
+            </button>
+            <button onclick="switchTab('quiz')" data-tab="quiz" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100/80 transition-all">
+                <span class="flex items-center gap-2.5"><i data-lucide="help-circle" class="w-4 h-4 text-blue-600"></i> MCQ Quiz Engine</span>
+            </button>
+            <button onclick="switchTab('ai-tutor')" data-tab="ai-tutor" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100/80 transition-all">
+                <span class="flex items-center gap-2.5"><i data-lucide="bot" class="w-4 h-4 text-purple-600"></i> AI Study Chatbot</span>
+            </button>
+
+            <p class="px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Planner & Tasks</p>
+            <button onclick="switchTab('deadlines')" data-tab="deadlines" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100/80 transition-all">
+                <span class="flex items-center gap-2.5"><i data-lucide="clock" class="w-4 h-4 text-amber-600"></i> Deadlines</span>
+                <span id="nav-badge-pending" class="px-2 py-0.5 text-[10px] rounded-full bg-amber-50 text-amber-700 font-bold">0</span>
+            </button>
+            <button onclick="switchTab('timetable')" data-tab="timetable" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100/80 transition-all">
+                <span class="flex items-center gap-2.5"><i data-lucide="calendar-days" class="w-4 h-4 text-emerald-600"></i> Study Timetable</span>
+            </button>
+            <button onclick="switchTab('completed')" data-tab="completed" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100/80 transition-all">
+                <span class="flex items-center gap-2.5"><i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i> Completed Tasks</span>
+            </button>
+            <button onclick="switchTab('deploy')" data-tab="deploy" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100/80 transition-all">
+                <span class="flex items-center gap-2.5"><i data-lucide="rocket" class="w-4 h-4 text-indigo-600"></i> Setup & Vercel Deploy</span>
+            </button>
+        </nav>
+
+        <!-- Sidebar Bottom Security Status -->
+        <div class="p-4 border-t border-slate-100">
+            <button onclick="openApiModal()" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xs font-semibold text-slate-700 transition-colors">
+                <span class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Gemini AI Connected
+                </span>
+                <i data-lucide="settings" class="w-3.5 h-3.5 text-slate-400"></i>
+            </button>
+        </div>
+    </aside>
+
+    <!-- ==================== MAIN CONTENT WRAPPER ==================== -->
+    <div class="flex-1 lg:pl-72 flex flex-col min-w-0">
+
+        <!-- Mobile / Tablet Top Header -->
+        <header class="lg:hidden bg-white border-b border-slate-200/80 sticky top-0 z-30">
+            <div class="px-4 h-14 flex items-center justify-between">
+                <div class="flex items-center gap-2.5" onclick="switchTab('dashboard')">
+                    <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 flex items-center justify-center text-white">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    </div>
+                    <span class="font-display font-extrabold text-base text-slate-900">StudyMate <span class="text-indigo-600">AI</span></span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openApiModal()" class="p-2 rounded-xl border border-slate-200 text-slate-600">
+                        <i data-lucide="settings" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="switchTab('materials')" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-semibold flex items-center gap-1">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload
+                    </button>
+                </div>
+            </div>
+            <!-- Scrollable Mobile Nav Pills -->
+            <div class="px-3 py-2 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto bg-slate-50/60">
+                <button onclick="switchTab('dashboard')" data-tab="dashboard" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white whitespace-nowrap">Dashboard</button>
+                <button onclick="switchTab('materials')" data-tab="materials" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 whitespace-nowrap">Materials</button>
+                <button onclick="switchTab('notes')" data-tab="notes" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 whitespace-nowrap">AI Notes</button>
+                <button onclick="switchTab('flashcards')" data-tab="flashcards" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 whitespace-nowrap">Flashcards</button>
+                <button onclick="switchTab('quiz')" data-tab="quiz" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 whitespace-nowrap">MCQ Quiz</button>
+                <button onclick="switchTab('ai-tutor')" data-tab="ai-tutor" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 whitespace-nowrap">AI Chat</button>
+                <button onclick="switchTab('deadlines')" data-tab="deadlines" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 whitespace-nowrap">Deadlines</button>
+                <button onclick="switchTab('timetable')" data-tab="timetable" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 whitespace-nowrap">Timetable</button>
+                <button onclick="switchTab('deploy')" data-tab="deploy" class="mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 whitespace-nowrap">Deploy</button>
+            </div>
+        </header>
+
+        <!-- Main Workspace Container -->
+        <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+            <!-- ==================== TAB 1: MAIN DASHBOARD ==================== -->
+            <section id="tab-dashboard" class="tab-content space-y-6">
+
+                <!-- Hero Welcome Banner -->
+                <div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-700 p-6 sm:p-8 text-white shadow-md">
+                    <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                        <div class="max-w-2xl">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-white text-xs font-semibold mb-3">
+                                <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
+                                <span id="current-date-display">StudyMate AI Workspace</span>
+                            </div>
+                            <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">Welcome back to StudyMate AI!</h1>
+                            <p class="text-blue-100 text-sm sm:text-base mt-1.5 leading-relaxed">
+                                Upload lecture slides, PDFs, or YouTube transcripts to generate structured notes, interactive flashcards, practice quizzes, and grounded AI tutoring.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                            <button onclick="switchTab('materials')" class="px-4 py-2.5 rounded-xl bg-white text-indigo-700 hover:bg-blue-50 font-bold text-xs sm:text-sm shadow-sm transition-all flex items-center gap-2">
+                                <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                                <span>Upload Study Material</span>
+                            </button>
+                            <button onclick="logStudyDay()" id="streak-btn" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 font-semibold text-xs sm:text-sm transition-all flex items-center gap-2">
+                                <i data-lucide="flame" class="w-4 h-4 text-amber-300"></i>
+                                <span>Check-in Streak (<span id="stat-streak">4</span>d)</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4 Core StudyMate AI Metrics Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+                    <!-- Total Study Materials -->
+                    <div onclick="switchTab('materials')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:border-blue-300 transition-all flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Study Materials</p>
+                            <p id="stat-materials" class="font-display text-3xl font-extrabold text-slate-900 mt-1">0</p>
+                            <p class="text-xs text-blue-600 font-medium mt-1">Docs & YouTube transcripts</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                            <i data-lucide="book-open-check" class="w-6 h-6"></i>
+                        </div>
+                    </div>
+
+                    <!-- Notes Generated -->
+                    <div onclick="switchTab('notes')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:border-purple-300 transition-all flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Notes Generated</p>
+                            <p id="stat-notes" class="font-display text-3xl font-extrabold text-slate-900 mt-1">0</p>
+                            <p class="text-xs text-purple-600 font-medium mt-1">Short & detailed guides</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                            <i data-lucide="file-text" class="w-6 h-6"></i>
+                        </div>
+                    </div>
+
+                    <!-- Flashcards Created -->
+                    <div onclick="switchTab('flashcards')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:border-indigo-300 transition-all flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Flashcards Created</p>
+                            <p id="stat-flashcards" class="font-display text-3xl font-extrabold text-slate-900 mt-1">0</p>
+                            <p class="text-xs text-indigo-600 font-medium mt-1">Active recall Q&A cards</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <i data-lucide="layers" class="w-6 h-6"></i>
+                        </div>
+                    </div>
+
+                    <!-- Quiz Scores -->
+                    <div onclick="switchTab('quiz')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:border-emerald-300 transition-all flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Avg Quiz Score</p>
+                            <p id="stat-quiz-score" class="font-display text-3xl font-extrabold text-slate-900 mt-1">—</p>
+                            <p id="stat-quiz-attempts" class="text-xs text-emerald-600 font-medium mt-1">0 quizzes completed</p>
+                        </div>
+                        <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                            <i data-lucide="trophy" class="w-6 h-6"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick AI Studio Launcher Row -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <button onclick="switchTab('notes')" class="p-4 rounded-2xl bg-white border border-slate-200/80 hover:border-purple-300 shadow-sm text-left transition-all group">
+                        <div class="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                            <i data-lucide="sparkles" class="w-5 h-5"></i>
+                        </div>
+                        <h3 class="font-bold text-sm text-slate-900">Generate AI Notes</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Create structured summaries & definitions</p>
+                    </button>
+                    <button onclick="switchTab('flashcards')" class="p-4 rounded-2xl bg-white border border-slate-200/80 hover:border-indigo-300 shadow-sm text-left transition-all group">
+                        <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                            <i data-lucide="flip-horizontal" class="w-5 h-5"></i>
+                        </div>
+                        <h3 class="font-bold text-sm text-slate-900">Practice Flashcards</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Flip through AI-built Q&A decks</p>
+                    </button>
+                    <button onclick="switchTab('quiz')" class="p-4 rounded-2xl bg-white border border-slate-200/80 hover:border-blue-300 shadow-sm text-left transition-all group">
+                        <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                            <i data-lucide="check-square" class="w-5 h-5"></i>
+                        </div>
+                        <h3 class="font-bold text-sm text-slate-900">Take MCQ Quiz</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Test comprehension with explanations</p>
+                    </button>
+                    <button onclick="switchTab('ai-tutor')" class="p-4 rounded-2xl bg-white border border-slate-200/80 hover:border-purple-300 shadow-sm text-left transition-all group">
+                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-50 to-purple-50 text-purple-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                            <i data-lucide="message-square-code" class="w-5 h-5"></i>
+                        </div>
+                        <h3 class="font-bold text-sm text-slate-900">Ask Context Chatbot</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Query your uploaded notes directly</p>
+                    </button>
+                </div>
+
+                <!-- Dashboard Lower Grid: Recent Study Activities + Deadlines & Assignment Quick Add -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                    <!-- Recent Study Activities (5 Columns) -->
+                    <div class="lg:col-span-5 space-y-6">
+                        <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="p-2 rounded-xl bg-blue-50 text-blue-600">
+                                        <i data-lucide="activity" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <h2 class="text-base font-bold text-slate-900">Recent Study Activities</h2>
+                                        <p class="text-xs text-slate-500">Your latest uploads, notes & quizzes</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="recent-activities-list" class="space-y-3">
+                                <!-- Populated via JS -->
+                            </div>
+                        </div>
+
+                        <!-- Preserved Add Assignment Card -->
+                        <div id="add-assignment-card" class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                            <div class="flex items-center gap-2.5 mb-4">
+                                <div class="p-2 rounded-xl bg-purple-50 text-purple-600">
+                                    <i data-lucide="file-plus-2" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <h2 class="text-base font-bold text-slate-900">Quick Add Assignment</h2>
+                                    <p class="text-xs text-slate-500">Track coursework alongside your study sessions</p>
+                                </div>
+                            </div>
+                            <form id="assignment-form" class="space-y-3.5">
+                                <input type="text" id="assign-title" required placeholder="Assignment Title (e.g., Neural Networks Lab)"
+                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-500 bg-slate-50/50 focus:bg-white">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <input type="text" id="assign-subject" required placeholder="Subject"
+                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-500 bg-slate-50/50 focus:bg-white">
+                                    <input type="date" id="assign-date" required
+                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-500 bg-slate-50/50 focus:bg-white">
+                                </div>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="priority" value="Low" class="peer sr-only">
+                                        <div class="text-center py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-700 peer-checked:border-emerald-300">Low</div>
+                                    </label>
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="priority" value="Medium" checked class="peer sr-only">
+                                        <div class="text-center py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 peer-checked:bg-amber-50 peer-checked:text-amber-700 peer-checked:border-amber-300">Medium</div>
+                                    </label>
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="priority" value="High" class="peer sr-only">
+                                        <div class="text-center py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 peer-checked:bg-rose-50 peer-checked:text-rose-700 peer-checked:border-rose-300">High</div>
+                                    </label>
+                                </div>
+                                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-blue-600 to-purple-600 hover:opacity-95 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-sm transition-all flex items-center justify-center gap-2">
+                                    <i data-lucide="plus-circle" class="w-4 h-4"></i> Save Assignment
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Priority Deadlines & Today's Timetable (7 Columns) -->
+                    <div class="lg:col-span-7 space-y-6">
+                        <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="p-2 rounded-xl bg-amber-50 text-amber-600">
+                                        <i data-lucide="zap" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <h2 class="text-base font-bold text-slate-900">Upcoming Assignment Deadlines</h2>
+                                        <p class="text-xs text-slate-500">Closest tasks requiring your attention</p>
+                                    </div>
+                                </div>
+                                <button onclick="switchTab('deadlines')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+                                    View All <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                            <div id="dashboard-deadlines-list" class="space-y-3"></div>
+                        </div>
+
+                        <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                            <div class="flex items-center justify-between mb-4">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+                                        <i data-lucide="calendar-clock" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <h2 class="text-base font-bold text-slate-900">Today's Study Schedule</h2>
+                                        <p id="today-day-label" class="text-xs text-slate-500">Scheduled blocks</p>
+                                    </div>
+                                </div>
+                                <button onclick="switchTab('timetable')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+                                    Full Timetable <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+                            <div id="dashboard-timetable-list" class="space-y-2.5"></div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- ==================== TAB 2: STUDY MATERIAL UPLOAD & EXTRACTION ==================== -->
+            <section id="tab-materials" class="tab-content hidden space-y-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                        <div>
+                            <h2 class="font-display text-xl font-bold text-slate-900">Study Material Upload & Text Extraction</h2>
+                            <p class="text-sm text-slate-500">Upload documents (<code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">PDF, PPT, PPTX, DOC, DOCX, TXT</code>) or add YouTube video transcripts.</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+                        <!-- Document Upload Dropzone -->
+                        <div class="p-5 rounded-2xl border-2 border-dashed border-indigo-200 bg-gradient-to-br from-blue-50/40 to-purple-50/40 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center gap-2.5 mb-3">
+                                    <div class="p-2.5 rounded-xl bg-blue-600 text-white">
+                                        <i data-lucide="file-up" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="font-bold text-base text-slate-900">Upload Document Files</h3>
+                                        <p class="text-xs text-slate-500">Supports PDF, PPT, PPTX, DOC, DOCX, and TXT</p>
+                                    </div>
+                                </div>
+
+                                <label for="file-upload-input" class="mt-3 flex flex-col items-center justify-center p-6 rounded-xl bg-white border border-slate-200 hover:border-indigo-400 cursor-pointer transition-all text-center">
+                                    <i data-lucide="upload-cloud" class="w-8 h-8 text-indigo-600 mb-2"></i>
+                                    <span class="text-sm font-semibold text-slate-800">Click to select a study document</span>
+                                    <span class="text-xs text-slate-400 mt-1">Real text extraction runs automatically upon upload</span>
+                                    <input type="file" id="file-upload-input" accept=".pdf,.ppt,.pptx,.doc,.docx,.txt" class="hidden">
+                                </label>
+                            </div>
+
+                            <div id="upload-status-box" class="hidden mt-4 p-3 rounded-xl bg-white border border-indigo-100 text-xs flex items-center gap-2.5">
+                                <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-indigo-600 shrink-0"></i>
+                                <span id="upload-status-text" class="font-medium text-slate-700">Processing document...</span>
+                            </div>
+                        </div>
+
+                        <!-- YouTube Link & Manual Transcript Form -->
+                        <div class="p-5 rounded-2xl border border-slate-200 bg-slate-50/50">
+                            <div class="flex items-center gap-2.5 mb-3">
+                                <div class="p-2.5 rounded-xl bg-rose-600 text-white">
+                                    <i data-lucide="youtube" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-base text-slate-900">YouTube Video & Transcript</h3>
+                                    <p class="text-xs text-slate-500">Paste a YouTube lecture link and transcript</p>
+                                </div>
+                            </div>
+
+                            <form id="youtube-form" class="space-y-3 mt-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">YouTube Video URL *</label>
+                                    <div class="flex gap-2">
+                                        <input type="url" id="yt-url-input" required placeholder="https://www.youtube.com/watch?v=..."
+                                            class="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-indigo-500">
+                                        <button type="button" onclick="fetchYoutubeMetadataAndTranscript()" id="yt-fetch-btn"
+                                            class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shrink-0 transition-colors">
+                                            Fetch Info
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">Lecture / Video Title *</label>
+                                    <input type="text" id="yt-title-input" required placeholder="e.g., MIT 6.006 Lecture 1: Algorithmic Thinking"
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-indigo-500">
+                                </div>
+
+                                <div>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-xs font-semibold text-slate-600">Video Transcript / Key Notes *</label>
+                                        <span class="text-[11px] text-amber-700 font-medium">Paste transcript if auto-captions are restricted</span>
+                                    </div>
+                                    <textarea id="yt-transcript-input" rows="3" required placeholder="Paste the YouTube transcript or lecture text here so Gemini AI can generate accurate notes, flashcards, and quizzes..."
+                                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-indigo-500"></textarea>
+                                </div>
+
+                                <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-blue-600 to-purple-600 hover:opacity-95 text-white font-semibold text-xs sm:text-sm rounded-xl shadow-sm transition-all flex items-center justify-center gap-2">
+                                    <i data-lucide="plus-circle" class="w-4 h-4"></i> Save Video Study Material
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Uploaded Study Materials Library -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">Your Uploaded Study Library</h3>
+                            <p class="text-xs text-slate-500">Select a material to inspect extracted text or launch AI study tools</p>
+                        </div>
+                    </div>
+                    <div id="materials-library-list" class="space-y-3">
+                        <!-- Populated via JS -->
+                    </div>
+                </div>
+
+                <!-- Extracted Text Preview Drawer -->
+                <div id="extracted-text-preview-card" class="hidden bg-white rounded-2xl p-6 border border-indigo-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Extracted Source Content</span>
+                            <h3 id="preview-material-title" class="text-base font-bold text-slate-900">Document Title</h3>
+                        </div>
+                        <button onclick="document.getElementById('extracted-text-preview-card').classList.add('hidden')" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                    <pre id="preview-material-content" class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 whitespace-pre-wrap max-h-72 overflow-y-auto font-sans leading-relaxed"></pre>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 3: AI NOTES GENERATOR ==================== -->
+            <section id="tab-notes" class="tab-content hidden space-y-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                        <div>
+                            <h2 class="font-display text-xl font-bold text-slate-900">AI Study Notes Generator</h2>
+                            <p class="text-sm text-slate-500">Generate student-friendly short or detailed notes with headings, definitions, key points, and summaries.</p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <select id="notes-material-select" onchange="setActiveMaterial(this.value)" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-slate-50 focus:outline-none focus:border-indigo-500">
+                                <!-- Populated via JS -->
+                            </select>
+
+                            <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/70">
+                                <button type="button" onclick="setNotesDepth('short')" id="depth-short-btn" class="px-3 py-1 rounded-lg text-xs font-semibold bg-white text-indigo-600 shadow-2xs transition-all">Short Notes</button>
+                                <button type="button" onclick="setNotesDepth('detailed')" id="depth-detailed-btn" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 transition-all">Detailed Guide</button>
+                            </div>
+
+                            <button id="generate-notes-btn" onclick="generateAiNotes()" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:opacity-95 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center gap-2">
+                                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                                <span>Generate Notes</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Generated Notes Output Container -->
+                    <div id="notes-output-area" class="mt-6">
+                        <div class="text-center py-12 px-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200">
+                            <i data-lucide="file-text" class="w-9 h-9 text-purple-400 mx-auto mb-2"></i>
+                            <p class="text-sm font-semibold text-slate-700">Select a study material and click Generate Notes</p>
+                            <p class="text-xs text-slate-500 mt-1">Gemini AI will organize the content into clear headings, key definitions, bullet takeaways, and a quick summary.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 4: FLASHCARD GENERATOR ==================== -->
+            <section id="tab-flashcards" class="tab-content hidden space-y-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                        <div>
+                            <h2 class="font-display text-xl font-bold text-slate-900">AI Flashcard Generator</h2>
+                            <p class="text-sm text-slate-500">Create interactive Q&A flip cards from your study material for active recall practice.</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <select id="flashcards-material-select" onchange="setActiveMaterial(this.value)" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-slate-50 focus:outline-none focus:border-indigo-500"></select>
+                            <button id="generate-flashcards-btn" onclick="generateAiFlashcards()" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:opacity-95 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center gap-2">
+                                <i data-lucide="layers" class="w-4 h-4"></i>
+                                <span>Generate Flashcards</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Interactive Flashcard Stage -->
+                    <div id="flashcards-stage" class="mt-6">
+                        <!-- Populated via JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 5: MCQ QUIZ GENERATOR ==================== -->
+            <section id="tab-quiz" class="tab-content hidden space-y-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                        <div>
+                            <h2 class="font-display text-xl font-bold text-slate-900">AI MCQ Quiz Generator</h2>
+                            <p class="text-sm text-slate-500">Generate 4-option multiple-choice questions with instant grading and detailed explanations.</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <select id="quiz-material-select" onchange="setActiveMaterial(this.value)" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-slate-50 focus:outline-none focus:border-indigo-500"></select>
+                            <button id="generate-quiz-btn" onclick="generateAiQuiz()" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:opacity-95 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center gap-2">
+                                <i data-lucide="help-circle" class="w-4 h-4"></i>
+                                <span>Generate New Quiz</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Quiz Interactive Container -->
+                    <div id="quiz-container" class="mt-6">
+                        <!-- Populated via JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 6: CONTEXT-GROUNDED AI STUDY CHATBOT ==================== -->
+            <section id="tab-ai-tutor" class="tab-content hidden">
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col h-[calc(100vh-10rem)] min-h-[540px]">
+                    <!-- Chat Header with Material Context Selector -->
+                    <div class="px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-blue-50/70 to-purple-50/70 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 text-white flex items-center justify-center shadow-sm">
+                                <i data-lucide="bot" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <h2 class="text-base font-bold text-slate-900">StudyMate AI Context Chatbot</h2>
+                                    <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-700 rounded-full">Grounded</span>
+                                </div>
+                                <p class="text-xs text-slate-500">Answers strictly from your selected study material with simple explanations & examples</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <select id="chat-material-select" onchange="setActiveMaterial(this.value)" class="px-3 py-1.5 rounded-xl border border-indigo-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none">
+                                <!-- Populated via JS -->
+                            </select>
+                            <button onclick="clearChatHistory()" class="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-600 bg-white border border-slate-200 rounded-xl transition-colors flex items-center gap-1">
+                                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Clear
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Quick Prompt Chips -->
+                    <div class="px-6 py-2.5 bg-white border-b border-slate-100 flex items-center gap-2 overflow-x-auto">
+                        <span class="text-[11px] font-semibold text-slate-400 shrink-0">Suggested prompts:</span>
+                        <button onclick="useQuickPrompt('Summarize the core concepts of this study material in simple language with real-world examples.')" class="px-3 py-1 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium whitespace-nowrap">
+                            Explain simply with examples
+                        </button>
+                        <button onclick="useQuickPrompt('What are the most important exam-worthy definitions and formulas in this material?')" class="px-3 py-1 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-medium whitespace-nowrap">
+                            Key exam definitions
+                        </button>
+                        <button onclick="useQuickPrompt('What does this material say about quantum teleportation?')" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium whitespace-nowrap">
+                            Test out-of-scope check
+                        </button>
+                    </div>
+
+                    <!-- Chat Feed -->
+                    <div id="chat-messages" class="flex-grow p-6 overflow-y-auto space-y-4 bg-slate-50/40"></div>
+
+                    <!-- Input Form -->
+                    <form id="chat-form" class="p-4 bg-white border-t border-slate-200/80 flex items-center gap-3">
+                        <input type="text" id="chat-input" required placeholder="Ask a question about your selected study material..."
+                            class="flex-grow px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50 focus:bg-white">
+                        <button type="submit" id="chat-send-btn" class="px-5 py-3 bg-gradient-to-r from-blue-600 to-purple-600 hover:opacity-95 disabled:opacity-60 text-white font-semibold text-sm rounded-xl shadow-sm transition-all flex items-center gap-2 shrink-0">
+                            <span>Send</span>
+                            <i data-lucide="send" class="w-4 h-4"></i>
+                        </button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 7: ASSIGNMENT DEADLINES ==================== -->
+            <section id="tab-deadlines" class="tab-content hidden space-y-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                        <div>
+                            <h2 class="font-display text-xl font-bold text-slate-900">Assignment Deadlines</h2>
+                            <p class="text-sm text-slate-500">Manage pending coursework and mark assignments complete.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <select id="filter-priority" onchange="renderAll()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 bg-slate-50">
+                                <option value="ALL">All Priorities</option>
+                                <option value="High">High Priority</option>
+                                <option value="Medium">Medium Priority</option>
+                                <option value="Low">Low Priority</option>
+                            </select>
+                            <button onclick="openAddAssignmentFocus()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Task
+                            </button>
+                        </div>
+                    </div>
+                    <div id="full-deadlines-list" class="mt-5 space-y-3"></div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 8: COMPLETED ASSIGNMENTS ==================== -->
+            <section id="tab-completed" class="tab-content hidden space-y-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                        <div>
+                            <h2 class="font-display text-xl font-bold text-slate-900">Completed Assignments Tracker</h2>
+                            <p class="text-sm text-slate-500">Review finished tasks or restore them back to active deadlines.</p>
+                        </div>
+                        <button onclick="confirmClearCompleted()" class="px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl">
+                            Clear All Completed
+                        </button>
+                    </div>
+                    <div id="completed-list" class="mt-5 space-y-3"></div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 9: STUDY TIMETABLE ==================== -->
+            <section id="tab-timetable" class="tab-content hidden space-y-6">
+                <div class="bg-white rounded-2xl p-6 border border-indigo-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div class="flex items-start gap-3.5">
+                        <div class="p-2.5 rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 text-white shrink-0">
+                            <i data-lucide="sparkles" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">AI Study Timetable Planner</h2>
+                            <p class="text-xs sm:text-sm text-slate-500">Automatically builds weekly study blocks around your active deadlines.</p>
+                        </div>
+                    </div>
+                    <button id="generate-ai-plan-btn" onclick="generateAiStudyPlan()" class="shrink-0 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm flex items-center gap-2">
+                        <i data-lucide="wand-2" class="w-4 h-4"></i>
+                        <span>Generate Smart Schedule</span>
+                    </button>
+                </div>
+                <div id="ai-planner-result" class="hidden bg-white rounded-2xl p-6 border border-indigo-100 shadow-sm"></div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div class="lg:col-span-4 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm h-fit">
+                        <h3 class="text-lg font-bold text-slate-900 mb-4">Add Study Block</h3>
+                        <form id="timetable-form" class="space-y-3.5">
+                            <select id="study-day" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50">
+                                <option value="Monday">Monday</option>
+                                <option value="Tuesday">Tuesday</option>
+                                <option value="Wednesday">Wednesday</option>
+                                <option value="Thursday">Thursday</option>
+                                <option value="Friday">Friday</option>
+                                <option value="Saturday">Saturday</option>
+                                <option value="Sunday">Sunday</option>
+                            </select>
+                            <input type="text" id="study-subject" required placeholder="Subject / Topic"
+                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50">
+                            <div class="grid grid-cols-2 gap-3">
+                                <input type="time" id="study-start" required value="16:00" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-slate-50">
+                                <input type="time" id="study-end" required value="17:30" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-slate-50">
+                            </div>
+                            <select id="study-tag" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-slate-50">
+                                <option value="Deep Focus">Deep Focus</option>
+                                <option value="Lecture Review">Lecture Review</option>
+                                <option value="Exam Prep">Exam Prep</option>
+                                <option value="Lab / Practice">Lab / Practice</option>
+                            </select>
+                            <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm rounded-xl">
+                                Add to Timetable
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="lg:col-span-8 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
+                        <div class="flex items-center gap-1.5 overflow-x-auto pb-3 mb-4 border-b border-slate-100" id="day-filter-pills">
+                            <button onclick="setTimetableDayFilter('ALL')" data-day="ALL" class="day-pill active px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white whitespace-nowrap">All Week</button>
+                            <button onclick="setTimetableDayFilter('Monday')" data-day="Monday" class="day-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 whitespace-nowrap">Mon</button>
+                            <button onclick="setTimetableDayFilter('Tuesday')" data-day="Tuesday" class="day-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 whitespace-nowrap">Tue</button>
+                            <button onclick="setTimetableDayFilter('Wednesday')" data-day="Wednesday" class="day-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 whitespace-nowrap">Wed</button>
+                            <button onclick="setTimetableDayFilter('Thursday')" data-day="Thursday" class="day-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 whitespace-nowrap">Thu</button>
+                            <button onclick="setTimetableDayFilter('Friday')" data-day="Friday" class="day-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 whitespace-nowrap">Fri</button>
+                            <button onclick="setTimetableDayFilter('Saturday')" data-day="Saturday" class="day-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 whitespace-nowrap">Sat</button>
+                            <button onclick="setTimetableDayFilter('Sunday')" data-day="Sunday" class="day-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 whitespace-nowrap">Sun</button>
+                        </div>
+                        <div id="timetable-container" class="space-y-4"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==================== TAB 10: PRODUCTION DEPLOYMENT & WINDOWS SETUP ==================== -->
+            <section id="tab-deploy" class="tab-content hidden space-y-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm space-y-6">
+                    <div class="border-b border-slate-100 pb-4">
+                        <h2 class="font-display text-xl font-bold text-slate-900">Production Architecture, Windows Setup & Vercel Deployment</h2>
+                        <p class="text-sm text-slate-500 mt-1">Complete project configuration files to run locally on Windows and deploy securely to GitHub + Vercel without exposing your Gemini API key.</p>
+                    </div>
+
+                    <!-- Step-by-Step Windows & Vercel Guide -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="p-4 rounded-xl bg-blue-50/60 border border-blue-100">
+                            <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-blue-600 text-white text-xs font-bold mb-2">1</span>
+                            <h3 class="font-bold text-sm text-slate-900">Run Locally on Windows</h3>
+                            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                                Install <strong>Node.js (v18+)</strong> on Windows. Create a project folder, add <code class="bg-white px-1 rounded">package.json</code>, <code class="bg-white px-1 rounded">api/gemini.js</code>, and <code class="bg-white px-1 rounded">public/index.html</code>, then run <code class="bg-white px-1 rounded">npx vercel dev</code> in PowerShell.
+                            </p>
+                        </div>
+                        <div class="p-4 rounded-xl bg-purple-50/60 border border-purple-100">
+                            <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-purple-600 text-white text-xs font-bold mb-2">2</span>
+                            <h3 class="font-bold text-sm text-slate-900">Secure API Key Setup</h3>
+                            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                                Create a <code class="bg-white px-1 rounded">.env.local</code> file (ignored by Git) containing <code class="bg-white px-1 rounded">GEMINI_API_KEY=your_key</code>. Never put keys in frontend HTML/JS or GitHub commits.
+                            </p>
+                        </div>
+                        <div class="p-4 rounded-xl bg-indigo-50/60 border border-indigo-100">
+                            <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-indigo-600 text-white text-xs font-bold mb-2">3</span>
+                            <h3 class="font-bold text-sm text-slate-900">GitHub & Vercel Deploy</h3>
+                            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+                                Push your repo to GitHub, import it into <strong>Vercel</strong>, add <code class="bg-white px-1 rounded">GEMINI_API_KEY</code> under <em>Project Settings → Environment Variables</em>, and click <strong>Deploy</strong>.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Downloadable Config Files Bundle -->
+                    <div class="space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-bold text-base text-slate-900">Vercel Serverless Backend & Project Config Files</h3>
+                            <button onclick="downloadDeploymentBundle()" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs font-semibold rounded-xl shadow-sm flex items-center gap-2">
+                                <i data-lucide="download" class="w-4 h-4"></i> Download README & Config Guide
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div class="p-4 rounded-xl bg-slate-900 text-slate-100 text-xs">
+                                <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
+                                    <span class="font-mono font-bold text-blue-400">api/gemini.js (Vercel Serverless Proxy)</span>
+                                    <button onclick="copyCodeBlock('code-api-proxy')" class="text-slate-400 hover:text-white">Copy</button>
+                                </div>
+                                <pre id="code-api-proxy" class="overflow-x-auto leading-relaxed font-mono text-[11px]">export default async function handler(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(500).json({ error: 'Server GEMINI_API_KEY not configured' });
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req.body)
+  });
+  const data = await response.json();
+  return res.status(response.status).json(data);
+}</pre>
+                            </div>
+
+                            <div class="p-4 rounded-xl bg-slate-900 text-slate-100 text-xs">
+                                <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
+                                    <span class="font-mono font-bold text-purple-400">package.json & .gitignore</span>
+                                    <button onclick="copyCodeBlock('code-pkg-json')" class="text-slate-400 hover:text-white">Copy</button>
+                                </div>
+                                <pre id="code-pkg-json" class="overflow-x-auto leading-relaxed font-mono text-[11px]">// package.json
+{
+  "name": "studymate-ai",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "vercel dev",
+    "start": "npx serve public"
+  }
+}
+
+// .gitignore
+node_modules/
+.env
+.env.local
+.vercel</pre>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- Footer -->
+        <footer class="bg-white border-t border-slate-200/80 py-4 mt-8">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+                <p>StudyMate AI — Your Personal Smart Study Assistant &bull; Built for Hackathon Deployment</p>
+                <button onclick="resetDemoData()" class="text-slate-400 hover:text-indigo-600 underline">Restore Sample Materials & Tasks</button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ==================== APPLICATION JAVASCRIPT ==================== -->
+    <script>
+        // ==================== STORAGE KEYS & INITIAL STATE ====================
+        const STORAGE_KEYS = {
+            MATERIALS: 'studymate_materials_v1',
+            ACTIVE_MATERIAL_ID: 'studymate_active_mat_v1',
+            NOTES: 'studymate_notes_v1',
+            FLASHCARDS: 'studymate_flashcards_v1',
+            QUIZ_SCORES: 'studymate_quiz_scores_v1',
+            ACTIVITIES: 'studymate_activities_v1',
+            CHAT_HISTORY: 'studymate_chat_v1',
+            ASSIGNMENTS: 'scholarflow_assignments_v1',
+            TIMETABLE: 'scholarflow_timetable_v1',
+            STREAK: 'scholarflow_streak_v1',
+            CUSTOM_API_KEY: 'scholarflow_gemini_key_v1'
+        };
+
+        const DAYS_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        let selectedTimetableDay = 'ALL';
+        let selectedNotesDepth = 'short';
+        let currentFlashcardIndex = 0;
+        let isFlashcardFlipped = false;
+        let activeQuizData = null;
+        let userQuizSelections = {};
+        let isQuizSubmitted = false;
+        let latestAiGeneratedSchedule = [];
+
+        function getOffsetDateString(daysOffset) {
+            const d = new Date();
+            d.setDate(d.getDate() + daysOffset);
+            return d.toISOString().split('T')[0];
+        }
+
+        function getTodayDayName() {
+            return new Date().toLocaleDateString('en-US', { weekday: 'long' });
+        }
+
+        // Starter Study Materials so every AI tool works immediately on first load
+        function getDefaultMaterials() {
+            return [
+                {
+                    id: 'mat_sample_1',
+                    title: 'Introduction to Machine Learning & Neural Networks (Lecture Notes)',
+                    type: 'PDF',
+                    status: 'Processed',
+                    createdAt: new Date().toLocaleDateString(),
+                    text: `Machine Learning (ML) is a subset of Artificial Intelligence (AI) that enables computer systems to learn patterns from data without being explicitly programmed with hard-coded rules.
+1. Supervised Learning: Models train on labeled datasets containing input features (X) and target labels (Y). Common algorithms include Linear Regression (for continuous numerical prediction), Logistic Regression (for binary classification), Decision Trees, and Support Vector Machines.
+2. Unsupervised Learning: Models discover hidden structures in unlabeled data. Key techniques include K-Means Clustering (grouping similar points into K clusters) and Principal Component Analysis (PCA) for dimensionality reduction.
+3. Neural Networks & Deep Learning: Inspired by biological neurons, an Artificial Neural Network (ANN) consists of an input layer, one or more hidden layers, and an output layer. Each neuron computes a weighted sum of inputs plus a bias, then applies a non-linear activation function such as ReLU (Rectified Linear Unit) or Sigmoid.
+4. Overfitting vs. Underfitting: Overfitting occurs when a model memorizes training noise and performs poorly on unseen test data. Regularization (L1/L2), Dropout, and Cross-Validation help prevent overfitting. Underfitting happens when a model is too simple to capture underlying data trends.`
+                },
+                {
+                    id: 'mat_sample_2',
+                    title: 'Cellular Respiration & ATP Synthesis (Biology Module 3)',
+                    type: 'PPTX',
+                    status: 'Processed',
+                    createdAt: new Date().toLocaleDateString(),
+                    text: `Cellular respiration is the metabolic pathway by which cells convert biochemical energy from nutrients like glucose into Adenosine Triphosphate (ATP), the energy currency of the cell.
+Overall Equation: C6H12O6 + 6O2 -> 6CO2 + 6H2O + Energy (approx. 30-32 ATP).
+Stage 1 — Glycolysis: Occurs in the cytoplasm and does not require oxygen (anaerobic). One 6-carbon glucose molecule is split into two 3-carbon pyruvate molecules, yielding a net gain of 2 ATP and 2 NADH.
+Stage 2 — Citric Acid Cycle (Krebs Cycle): Takes place in the mitochondrial matrix under aerobic conditions. Pyruvate is converted into Acetyl-CoA, generating 2 ATP, 6 NADH, and 2 FADH2 per glucose while releasing CO2.
+Stage 3 — Oxidative Phosphorylation (Electron Transport Chain & Chemiosmosis): Located on the inner mitochondrial membrane. NADH and FADH2 donate electrons, pumping protons (H+) into the intermembrane space. Protons flow back through ATP Synthase to produce roughly 26-28 ATP, with Oxygen acting as the final electron acceptor forming water.`
+                }
+            ];
+        }
+
+        function getDefaultAssignments() {
+            return [
+                { id: 'a1', title: 'Supervised Learning Lab Report', subject: 'Machine Learning', dueDate: getOffsetDateString(1), priority: 'High', completed: false, completedAt: null },
+                { id: 'a2', title: 'Cellular Respiration Concept Map', subject: 'Biology', dueDate: getOffsetDateString(3), priority: 'Medium', completed: false, completedAt: null },
+                { id: 'a3', title: 'Linear Algebra Quiz Review', subject: 'Mathematics', dueDate: getOffsetDateString(-1), priority: 'High', completed: true, completedAt: new Date().toLocaleDateString() }
+            ];
+        }
+
+        function getDefaultTimetable() {
+            const today = getTodayDayName();
+            return [
+                { id: 't1', day: today, subject: 'Machine Learning Flashcard Review', start: '16:00', end: '17:30', tag: 'Deep Focus' },
+                { id: 't2', day: 'Wednesday', subject: 'Biology Practice Quiz & Notes', start: '17:00', end: '18:30', tag: 'Exam Prep' }
+            ];
+        }
+
+        // Load Persisted State
+        let materials = JSON.parse(localStorage.getItem(STORAGE_KEYS.MATERIALS)) || getDefaultMaterials();
+        let activeMaterialId = localStorage.getItem(STORAGE_KEYS.ACTIVE_MATERIAL_ID) || (materials[0]?.id || '');
+        let notesStore = JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTES)) || {};
+        let flashcardsStore = JSON.parse(localStorage.getItem(STORAGE_KEYS.FLASHCARDS)) || {};
+        let quizScores = JSON.parse(localStorage.getItem(STORAGE_KEYS.QUIZ_SCORES)) || [];
+        let activities = JSON.parse(localStorage.getItem(STORAGE_KEYS.ACTIVITIES)) || [
+            { id: 'act_1', icon: 'book-open', text: 'Loaded starter study materials (Machine Learning & Biology)', time: 'Today' }
+        ];
+        let chatMessages = JSON.parse(localStorage.getItem(STORAGE_KEYS.CHAT_HISTORY)) || [
+            {
+                role: 'model',
+                text: 'Hello! I am **StudyMate AI**. Select any uploaded document or YouTube transcript from the dropdown above, and ask me anything about it. I will explain concepts clearly with examples—and let you know honestly if a detail is not in your material.'
+            }
+        ];
+        let assignments = JSON.parse(localStorage.getItem(STORAGE_KEYS.ASSIGNMENTS)) || getDefaultAssignments();
+        let timetable = JSON.parse(localStorage.getItem(STORAGE_KEYS.TIMETABLE)) || getDefaultTimetable();
+        let streakData = JSON.parse(localStorage.getItem(STORAGE_KEYS.STREAK)) || { count: 4, lastCheckIn: null };
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.MATERIALS, JSON.stringify(materials));
+                localStorage.setItem(STORAGE_KEYS.ACTIVE_MATERIAL_ID, activeMaterialId);
+                localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(notesStore));
+                localStorage.setItem(STORAGE_KEYS.FLASHCARDS, JSON.stringify(flashcardsStore));
+                localStorage.setItem(STORAGE_KEYS.QUIZ_SCORES, JSON.stringify(quizScores));
+                localStorage.setItem(STORAGE_KEYS.ACTIVITIES, JSON.stringify(activities.slice(0, 15)));
+                localStorage.setItem(STORAGE_KEYS.CHAT_HISTORY, JSON.stringify(chatMessages.slice(-30)));
+                localStorage.setItem(STORAGE_KEYS.ASSIGNMENTS, JSON.stringify(assignments));
+                localStorage.setItem(STORAGE_KEYS.TIMETABLE, JSON.stringify(timetable));
+                localStorage.setItem(STORAGE_KEYS.STREAK, JSON.stringify(streakData));
+            } catch (e) {
+                console.error('Storage error:', e);
+                showToast('Browser storage limit reached. Consider deleting old large files.', 'error');
+            }
+        }
+
+        function logActivity(icon, text) {
+            activities.unshift({
+                id: 'act_' + Date.now(),
+                icon,
+                text,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            });
+            saveState();
+            renderActivities();
+        }
+
+        function getActiveMaterial() {
+            return materials.find(m => m.id === activeMaterialId) || materials[0] || null;
+        }
+
+        function setActiveMaterial(id) {
+            activeMaterialId = id;
+            currentFlashcardIndex = 0;
+            isFlashcardFlipped = false;
+            activeQuizData = null;
+            userQuizSelections = {};
+            isQuizSubmitted = false;
+            saveState();
+            syncMaterialSelectors();
+            renderNotesArea();
+            renderFlashcardsStage();
+            renderQuizContainer();
+        }
+
+        // ==================== GEMINI API CLIENT (SECURE RUNTIME / PROXY READY) ====================
+        function getGeminiApiKey() {
+            return localStorage.getItem(STORAGE_KEYS.CUSTOM_API_KEY) || "";
+        }
+
+        function openApiModal() {
+            document.getElementById('custom-api-key').value = getGeminiApiKey();
+            const modal = document.getElementById('api-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeApiModal() {
+            const modal = document.getElementById('api-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveCustomApiKey() {
+            const key = document.getElementById('custom-api-key').value.trim();
+            if (key) {
+                localStorage.setItem(STORAGE_KEYS.CUSTOM_API_KEY, key);
+                showToast('Local testing API key saved.');
+            } else {
+                localStorage.removeItem(STORAGE_KEYS.CUSTOM_API_KEY);
+                showToast('Using default runtime Gemini environment.', 'info');
+            }
+            closeApiModal();
+        }
+
+        function clearCustomApiKey() {
+            localStorage.removeItem(STORAGE_KEYS.CUSTOM_API_KEY);
+            document.getElementById('custom-api-key').value = '';
+            showToast('Reset to default runtime Gemini configuration.', 'info');
+            closeApiModal();
+        }
+
+        async function callGeminiAPI({ contents, systemInstruction = null, responseSchema = null }) {
+            const apiKey = getGeminiApiKey();
+            const payload = { contents };
+            if (systemInstruction) {
+                payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+            }
+            if (responseSchema) {
+                payload.generationConfig = {
+                    responseMimeType: "application/json",
+                    responseSchema: responseSchema
+                };
+            }
+
+            // Use direct Gemini endpoint in AI Studio / standalone runtime, or /api/gemini when deployed on Vercel without client key
+            const isVercelHosted = window.location.hostname.includes('vercel.app') && !apiKey;
+            const apiUrl = isVercelHosted
+                ? '/api/gemini'
+                : `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const delays = [1000, 2000, 4000];
+            for (let attempt = 0; attempt <= delays.length; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errData = await response.json().catch(() => ({}));
+                        throw new Error(errData?.error?.message || `Gemini API Error (${response.status})`);
+                    }
+
+                    const result = await response.json();
+                    const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!text) throw new Error('Empty response returned by Gemini AI.');
+                    return text;
+                } catch (err) {
+                    if (attempt === delays.length) throw err;
+                    await new Promise(res => setTimeout(res, delays[attempt]));
+                }
+            }
+        }
+
+        // ==================== DOCUMENT UPLOAD & REAL TEXT EXTRACTION ====================
+        document.getElementById('file-upload-input').addEventListener('change', async function(e) {
+            const file = e.target.files?.[0];
+            if (!file) return;
+
+            const statusBox = document.getElementById('upload-status-box');
+            const statusText = document.getElementById('upload-status-text');
+            statusBox.classList.remove('hidden');
+            statusText.textContent = `Extracting text from "${file.name}"...`;
+
+            const ext = file.name.split('.').pop().toLowerCase();
+            try {
+                let extractedText = '';
+                if (ext === 'txt') {
+                    extractedText = await file.text();
+                } else if (ext === 'pdf') {
+                    extractedText = await extractTextFromPDF(file);
+                } else if (ext === 'docx') {
+                    extractedText = await extractTextFromDOCX(file);
+                } else if (ext === 'pptx') {
+                    extractedText = await extractTextFromPPTX(file);
+                } else if (ext === 'doc' || ext === 'ppt') {
+                    extractedText = await extractLegacyBinaryStrings(file);
+                } else {
+                    throw new Error(`Unsupported file type (.${ext}). Please upload PDF, PPT, PPTX, DOC, DOCX, or TXT.`);
+                }
+
+                extractedText = extractedText.replace(/\s+\n/g, '\n').trim();
+                if (!extractedText || extractedText.length < 15) {
+                    throw new Error('Could not extract readable text (file may be a scanned image or legacy binary format). Try converting to PDF/DOCX/PPTX or pasting text.');
+                }
+
+                const newMat = {
+                    id: 'mat_' + Date.now(),
+                    title: file.name,
+                    type: ext.toUpperCase(),
+                    status: 'Processed',
+                    createdAt: new Date().toLocaleDateString(),
+                    text: extractedText.slice(0, 35000)
+                };
+
+                materials.unshift(newMat);
+                activeMaterialId = newMat.id;
+                saveState();
+                renderAll();
+                logActivity('file-up', `Uploaded & extracted "${file.name}" (${newMat.text.length.toLocaleString()} chars)`);
+                showToast(`Extracted text from "${file.name}"!`);
+                previewMaterialText(newMat.id);
+            } catch (err) {
+                showToast(err.message, 'error');
+            } finally {
+                statusBox.classList.add('hidden');
+                this.value = '';
+            }
+        });
+
+        async function extractTextFromPDF(file) {
+            if (!window.pdfjsLib) throw new Error('PDF.js library failed to load.');
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = '';
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                const pageStr = content.items.map(item => item.str).join(' ');
+                fullText += `\n--- Page ${i} ---\n${pageStr}`;
+            }
+            return fullText;
+        }
+
+        async function extractTextFromDOCX(file) {
+            if (!window.mammoth) throw new Error('DOCX parser library failed to load.');
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await mammoth.extractRawText({ arrayBuffer });
+            return result.value || '';
+        }
+
+        async function extractTextFromPPTX(file) {
+            if (!window.JSZip) throw new Error('PPTX parser library failed to load.');
+            const arrayBuffer = await file.arrayBuffer();
+            const zip = await JSZip.loadAsync(arrayBuffer);
+            const slideFiles = Object.keys(zip.files)
+                .filter(name => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+                .sort((a, b) => {
+                    const numA = parseInt(a.match(/\d+/)[0], 10);
+                    const numB = parseInt(b.match(/\d+/)[0], 10);
+                    return numA - numB;
+                });
+
+            if (slideFiles.length === 0) throw new Error('No slides found inside PPTX archive.');
+
+            let slidesText = '';
+            const parser = new DOMParser();
+            for (let i = 0; i < slideFiles.length; i++) {
+                const xmlStr = await zip.files[slideFiles[i]].async('string');
+                const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+                const textNodes = xmlDoc.getElementsByTagName('a:t');
+                const slideWords = Array.from(textNodes).map(n => n.textContent).join(' ');
+                slidesText += `\n--- Slide ${i + 1} ---\n${slideWords}`;
+            }
+            return slidesText;
+        }
+
+        async function extractLegacyBinaryStrings(file) {
+            const buffer = await file.arrayBuffer();
+            const decoder = new TextDecoder('utf-8', { fatal: false });
+            const raw = decoder.decode(buffer);
+            const matches = raw.match(/[A-Za-z0-9.,;:'"?!()\-\s]{25,}/g) || [];
+            return matches.join('\n');
+        }
+
+        // ==================== YOUTUBE LINK & TRANSCRIPT HANDLER ====================
+        function extractYouTubeVideoId(url) {
+            const regex = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/;
+            const match = url.match(regex);
+            return match ? match[1] : null;
+        }
+
+        async function fetchYoutubeMetadataAndTranscript() {
+            const url = document.getElementById('yt-url-input').value.trim();
+            const btn = document.getElementById('yt-fetch-btn');
+            const videoId = extractYouTubeVideoId(url);
+
+            if (!videoId) {
+                showToast('Please enter a valid YouTube video URL.', 'error');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Checking...';
+
+            try {
+                // Fetch public oEmbed title
+                const oembedRes = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`);
+                if (oembedRes.ok) {
+                    const meta = await oembedRes.json();
+                    if (meta.title && !document.getElementById('yt-title-input').value.trim()) {
+                        document.getElementById('yt-title-input').value = meta.title;
+                    }
+                }
+                showToast('Video verified! YouTube blocks browser auto-captions via CORS—please paste the transcript below.', 'info');
+                document.getElementById('yt-transcript-input').focus();
+            } catch (e) {
+                showToast('Could not fetch video metadata automatically. Enter the title and paste the transcript manually.', 'info');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Fetch Info';
+            }
+        }
+
+        document.getElementById('youtube-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const url = document.getElementById('yt-url-input').value.trim();
+            const title = document.getElementById('yt-title-input').value.trim();
+            const transcript = document.getElementById('yt-transcript-input').value.trim();
+
+            if (!extractYouTubeVideoId(url)) {
+                showToast('Invalid YouTube URL format.', 'error');
+                return;
+            }
+            if (transcript.length < 20) {
+                showToast('Please enter at least a few sentences of transcript text.', 'error');
+                return;
+            }
+
+            const newMat = {
+                id: 'mat_yt_' + Date.now(),
+                title: title,
+                type: 'YouTube',
+                sourceUrl: url,
+                status: 'Transcript Ready',
+                createdAt: new Date().toLocaleDateString(),
+                text: transcript.slice(0, 35000)
+            };
+
+            materials.unshift(newMat);
+            activeMaterialId = newMat.id;
+            saveState();
+            renderAll();
+            this.reset();
+            logActivity('youtube', `Added YouTube transcript "${title}"`);
+            showToast(`Saved YouTube study material "${title}"!`);
+        });
+
+        function previewMaterialText(id) {
+            const mat = materials.find(m => m.id === id);
+            if (!mat) return;
+            setActiveMaterial(id);
+            document.getElementById('preview-material-title').textContent = `${mat.title} (${mat.type})`;
+            document.getElementById('preview-material-content').textContent = mat.text;
+            document.getElementById('extracted-text-preview-card').classList.remove('hidden');
+            document.getElementById('extracted-text-preview-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function deleteMaterial(id) {
+            const mat = materials.find(m => m.id === id);
+            if (!mat) return;
+            openConfirmModal({
+                title: 'Delete Study Material',
+                message: `Delete "${mat.title}" and its generated notes/flashcards?`,
+                confirmText: 'Delete',
+                onConfirm: () => {
+                    materials = materials.filter(m => m.id !== id);
+                    delete notesStore[id];
+                    delete flashcardsStore[id];
+                    if (activeMaterialId === id) {
+                        activeMaterialId = materials[0]?.id || '';
+                    }
+                    saveState();
+                    renderAll();
+                    showToast('Study material removed.', 'info');
+                }
+            });
+        }
+
+        // ==================== AI FEATURE 1: AI NOTES GENERATOR ====================
+        function setNotesDepth(depth) {
+            selectedNotesDepth = depth;
+            const shortBtn = document.getElementById('depth-short-btn');
+            const detBtn = document.getElementById('depth-detailed-btn');
+            if (depth === 'short') {
+                shortBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-white text-indigo-600 shadow-2xs transition-all';
+                detBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 transition-all';
+            } else {
+                detBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-white text-indigo-600 shadow-2xs transition-all';
+                shortBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 transition-all';
+            }
+            renderNotesArea();
+        }
+
+        async function generateAiNotes() {
+            const mat = getActiveMaterial();
+            if (!mat) {
+                showToast('Please upload or select a study material first!', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('generate-notes-btn');
+            const area = document.getElementById('notes-output-area');
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Generating...</span>`;
+
+            area.innerHTML = `
+                <div class="p-8 rounded-2xl bg-indigo-50/60 border border-indigo-100 flex flex-col items-center justify-center text-center">
+                    <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-600 mb-3"></i>
+                    <p class="text-sm font-bold text-slate-900">Generating ${selectedNotesDepth === 'short' ? 'Short Revision Notes' : 'Detailed Study Guide'}...</p>
+                    <p class="text-xs text-slate-500 mt-1">Reading "${escapeHTML(mat.title)}" and extracting key headings, definitions, and takeaways.</p>
+                </div>
+            `;
+            lucide.createIcons();
+
+            const depthPrompt = selectedNotesDepth === 'short'
+                ? 'Create concise, high-yield short revision notes ideal for quick exam review.'
+                : 'Create comprehensive, detailed study notes with thorough explanations and student-friendly examples.';
+
+            const prompt = `${depthPrompt}
+Base your notes strictly on this study material titled "${mat.title}":
+
+${mat.text.slice(0, 22000)}`;
+
+            const schema = {
+                type: "OBJECT",
+                properties: {
+                    title: { type: "STRING" },
+                    overviewSummary: { type: "STRING" },
+                    sections: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                heading: { type: "STRING" },
+                                explanation: { type: "STRING" },
+                                keyPoints: { type: "ARRAY", items: { type: "STRING" } }
+                            },
+                            required: ["heading", "explanation", "keyPoints"]
+                        }
+                    },
+                    definitions: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                term: { type: "STRING" },
+                                definition: { type: "STRING" }
+                            },
+                            required: ["term", "definition"]
+                        }
+                    },
+                    finalTakeaway: { type: "STRING" }
+                },
+                required: ["title", "overviewSummary", "sections", "definitions", "finalTakeaway"]
+            };
+
+            try {
+                const rawJson = await callGeminiAPI({
+                    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                    systemInstruction: "You are an expert student study-note creator. Use clear, easy-to-understand student language.",
+                    responseSchema: schema
+                });
+
+                const parsed = JSON.parse(rawJson);
+                if (!notesStore[mat.id]) notesStore[mat.id] = {};
+                notesStore[mat.id][selectedNotesDepth] = parsed;
+                saveState();
+                renderAll();
+                logActivity('file-text', `Generated ${selectedNotesDepth} AI notes for "${mat.title}"`);
+                showToast('AI Study Notes generated!');
+            } catch (err) {
+                area.innerHTML = `
+                    <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm">
+                        <strong>Notes Generation Error:</strong> ${escapeHTML(err.message)}
+                    </div>
+                `;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>Generate Notes</span>`;
+                lucide.createIcons();
+            }
+        }
+
+        function formatNotesAsPlainText(noteObj) {
+            let out = `${noteObj.title.toUpperCase()}\n${'='.repeat(noteObj.title.length)}\n\n`;
+            out += `SUMMARY:\n${noteObj.overviewSummary}\n\n`;
+            out += `KEY DEFINITIONS:\n`;
+            (noteObj.definitions || []).forEach(d => { out += `• ${d.term}: ${d.definition}\n`; });
+            out += `\nSTUDY SECTIONS:\n`;
+            (noteObj.sections || []).forEach((s, idx) => {
+                out += `\n${idx + 1}. ${s.heading}\n${s.explanation}\n`;
+                (s.keyPoints || []).forEach(kp => { out += `   - ${kp}\n`; });
+            });
+            out += `\nEXAM TAKEAWAY:\n${noteObj.finalTakeaway}\n`;
+            return out;
+        }
+
+        function copyGeneratedNotes() {
+            const mat = getActiveMaterial();
+            const noteObj = mat && notesStore[mat.id]?.[selectedNotesDepth];
+            if (!noteObj) return;
+            navigator.clipboard.writeText(formatNotesAsPlainText(noteObj));
+            showToast('Study notes copied to clipboard!');
+        }
+
+        function downloadGeneratedNotes() {
+            const mat = getActiveMaterial();
+            const noteObj = mat && notesStore[mat.id]?.[selectedNotesDepth];
+            if (!noteObj) return;
+            const blob = new Blob([formatNotesAsPlainText(noteObj)], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${mat.title.replace(/[^a-z0-9]/gi, '_')}_${selectedNotesDepth}_notes.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Downloaded study notes (.txt)!');
+        }
+
+        function renderNotesArea() {
+            const area = document.getElementById('notes-output-area');
+            const mat = getActiveMaterial();
+            const noteObj = mat && notesStore[mat.id]?.[selectedNotesDepth];
+
+            if (!noteObj) {
+                area.innerHTML = `
+                    <div class="text-center py-12 px-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200">
+                        <i data-lucide="file-text" class="w-9 h-9 text-purple-400 mx-auto mb-2"></i>
+                        <p class="text-sm font-semibold text-slate-700">No ${selectedNotesDepth} notes generated for this material yet</p>
+                        <p class="text-xs text-slate-500 mt-1">Click <strong>Generate Notes</strong> above to create structured headings, definitions, and summaries.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            area.innerHTML = `
+                <div class="space-y-6">
+                    <!-- Action Toolbar -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-gradient-to-r from-blue-50 to-purple-50 border border-indigo-100">
+                        <div>
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-600 text-white">${selectedNotesDepth} Notes</span>
+                            <h3 class="font-display text-lg font-bold text-slate-900 mt-1">${escapeHTML(noteObj.title)}</h3>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="copyGeneratedNotes()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-1.5 shadow-2xs">
+                                <i data-lucide="copy" class="w-3.5 h-3.5 text-indigo-600"></i> Copy Notes
+                            </button>
+                            <button onclick="downloadGeneratedNotes()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i> Download .TXT
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Overview Summary -->
+                    <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-600 mb-1.5">Overview Summary</h4>
+                        <p class="text-sm text-slate-700 leading-relaxed">${escapeHTML(noteObj.overviewSummary)}</p>
+                    </div>
+
+                    <!-- Key Definitions -->
+                    ${(noteObj.definitions && noteObj.definitions.length) ? `
+                        <div>
+                            <h4 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
+                                <i data-lucide="book-marked" class="w-4 h-4 text-purple-600"></i> Key Definitions & Terms
+                            </h4>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                ${noteObj.definitions.map(d => `
+                                    <div class="p-3.5 rounded-xl bg-purple-50/40 border border-purple-100">
+                                        <span class="font-bold text-xs text-purple-900 block mb-1">${escapeHTML(d.term)}</span>
+                                        <span class="text-xs text-slate-600 leading-relaxed">${escapeHTML(d.definition)}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    <!-- Structured Headings & Important Points -->
+                    <div class="space-y-4">
+                        ${(noteObj.sections || []).map((sec, i) => `
+                            <div class="p-5 rounded-2xl border border-slate-200/80 bg-white">
+                                <h4 class="font-display font-bold text-base text-slate-900 mb-2">${i + 1}. ${escapeHTML(sec.heading)}</h4>
+                                <p class="text-sm text-slate-600 leading-relaxed mb-3">${escapeHTML(sec.explanation)}</p>
+                                <ul class="space-y-1.5">
+                                    ${(sec.keyPoints || []).map(pt => `
+                                        <li class="flex items-start gap-2 text-xs sm:text-sm text-slate-700">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-blue-600 mt-2 shrink-0"></span>
+                                            <span>${escapeHTML(pt)}</span>
+                                        </li>
+                                    `).join('')}
+                                </ul>
+                            </div>
+                        `).join('')}
+                    </div>
+
+                    <!-- Final Summary Takeaway -->
+                    <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-emerald-900 text-xs sm:text-sm">
+                        <strong>Quick Revision Takeaway:</strong> ${escapeHTML(noteObj.finalTakeaway)}
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        // ==================== AI FEATURE 2: FLASHCARD GENERATOR ====================
+        async function generateAiFlashcards() {
+            const mat = getActiveMaterial();
+            if (!mat) {
+                showToast('Please select or upload a study material first!', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('generate-flashcards-btn');
+            const stage = document.getElementById('flashcards-stage');
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Creating Cards...</span>`;
+
+            stage.innerHTML = `
+                <div class="p-10 rounded-2xl bg-indigo-50/60 border border-indigo-100 flex flex-col items-center text-center">
+                    <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-600 mb-3"></i>
+                    <p class="text-sm font-bold text-slate-900">Generating Interactive Q&A Flashcards...</p>
+                    <p class="text-xs text-slate-500 mt-1">Extracting core questions and clear answers from "${escapeHTML(mat.title)}".</p>
+                </div>
+            `;
+            lucide.createIcons();
+
+            const prompt = `Generate 8 high-yield study flashcards (Question and Answer pairs) based strictly on this study material titled "${mat.title}":
+
+${mat.text.slice(0, 20000)}`;
+
+            const schema = {
+                type: "ARRAY",
+                items: {
+                    type: "OBJECT",
+                    properties: {
+                        question: { type: "STRING" },
+                        answer: { type: "STRING" },
+                        topicTag: { type: "STRING" }
+                    },
+                    required: ["question", "answer", "topicTag"]
+                }
+            };
+
+            try {
+                const rawJson = await callGeminiAPI({
+                    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                    systemInstruction: "Create clear, concise active-recall flashcards suitable for student exam revision.",
+                    responseSchema: schema
+                });
+
+                const cards = JSON.parse(rawJson);
+                flashcardsStore[mat.id] = cards;
+                currentFlashcardIndex = 0;
+                isFlashcardFlipped = false;
+                saveState();
+                renderAll();
+                logActivity('layers', `Created ${cards.length} flashcards for "${mat.title}"`);
+                showToast(`Generated ${cards.length} flashcards!`);
+            } catch (err) {
+                stage.innerHTML = `<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">${escapeHTML(err.message)}</div>`;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i data-lucide="layers" class="w-4 h-4"></i><span>Generate Flashcards</span>`;
+                lucide.createIcons();
+            }
+        }
+
+        function flipCurrentFlashcard() {
+            isFlashcardFlipped = !isFlashcardFlipped;
+            renderFlashcardsStage();
+        }
+
+        function prevFlashcard() {
+            const mat = getActiveMaterial();
+            const cards = (mat && flashcardsStore[mat.id]) || [];
+            if (!cards.length) return;
+            currentFlashcardIndex = (currentFlashcardIndex - 1 + cards.length) % cards.length;
+            isFlashcardFlipped = false;
+            renderFlashcardsStage();
+        }
+
+        function nextFlashcard() {
+            const mat = getActiveMaterial();
+            const cards = (mat && flashcardsStore[mat.id]) || [];
+            if (!cards.length) return;
+            currentFlashcardIndex = (currentFlashcardIndex + 1) % cards.length;
+            isFlashcardFlipped = false;
+            renderFlashcardsStage();
+        }
+
+        function renderFlashcardsStage() {
+            const stage = document.getElementById('flashcards-stage');
+            const mat = getActiveMaterial();
+            const cards = (mat && flashcardsStore[mat.id]) || [];
+
+            if (!cards.length) {
+                stage.innerHTML = `
+                    <div class="text-center py-12 px-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200">
+                        <i data-lucide="layers" class="w-9 h-9 text-indigo-400 mx-auto mb-2"></i>
+                        <p class="text-sm font-semibold text-slate-700">No flashcards created for this material yet</p>
+                        <p class="text-xs text-slate-500 mt-1">Click <strong>Generate Flashcards</strong> to turn your notes into interactive flip cards.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            if (currentFlashcardIndex >= cards.length) currentFlashcardIndex = 0;
+            const card = cards[currentFlashcardIndex];
+
+            stage.innerHTML = `
+                <div class="max-w-2xl mx-auto space-y-5">
+                    <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
+                        <span>Card ${currentFlashcardIndex + 1} of ${cards.length}</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${escapeHTML(card.topicTag || 'Concept')}</span>
+                    </div>
+
+                    <!-- Interactive 3D Flip Card -->
+                    <div onclick="flipCurrentFlashcard()" class="perspective-1000 cursor-pointer select-none">
+                        <div class="relative w-full min-h-[260px] transition-transform duration-500 transform-style-3d ${isFlashcardFlipped ? 'rotate-y-180' : ''}">
+                            <!-- Front (Question) -->
+                            <div class="backface-hidden absolute inset-0 rounded-2xl p-6 sm:p-8 bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 text-white shadow-lg flex flex-col justify-between">
+                                <div class="flex items-center justify-between">
+                                    <span class="px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold uppercase tracking-wider">Question</span>
+                                    <span class="text-xs text-blue-100 flex items-center gap-1"><i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> Click card to flip</span>
+                                </div>
+                                <p class="font-display text-lg sm:text-xl font-bold text-center leading-snug my-auto py-4">${escapeHTML(card.question)}</p>
+                                <p class="text-center text-xs text-blue-200">Tap to reveal answer</p>
+                            </div>
+
+                            <!-- Back (Answer) -->
+                            <div class="backface-hidden rotate-y-180 absolute inset-0 rounded-2xl p-6 sm:p-8 bg-white border-2 border-indigo-500 text-slate-800 shadow-lg flex flex-col justify-between">
+                                <div class="flex items-center justify-between">
+                                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold uppercase tracking-wider">Answer</span>
+                                    <span class="text-xs text-slate-400 flex items-center gap-1"><i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> Click to see question</span>
+                                </div>
+                                <p class="text-base sm:text-lg font-medium text-center text-slate-800 leading-relaxed my-auto py-4">${escapeHTML(card.answer)}</p>
+                                <p class="text-center text-xs text-indigo-600 font-semibold">Active Recall Review</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Navigation Controls -->
+                    <div class="flex items-center justify-between gap-3 pt-2">
+                        <button onclick="prevFlashcard()" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 flex items-center gap-2 shadow-2xs">
+                            <i data-lucide="arrow-left" class="w-4 h-4"></i> Previous
+                        </button>
+                        <button onclick="flipCurrentFlashcard()" class="px-5 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs sm:text-sm font-bold flex items-center gap-2">
+                            <i data-lucide="repeat" class="w-4 h-4"></i> Flip Card
+                        </button>
+                        <button onclick="nextFlashcard()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-sm">
+                            Next <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        // ==================== AI FEATURE 3: MCQ QUIZ GENERATOR ====================
+        async function generateAiQuiz() {
+            const mat = getActiveMaterial();
+            if (!mat) {
+                showToast('Please select or upload a study material first!', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('generate-quiz-btn');
+            const container = document.getElementById('quiz-container');
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Building Quiz...</span>`;
+
+            container.innerHTML = `
+                <div class="p-10 rounded-2xl bg-blue-50/60 border border-blue-100 flex flex-col items-center text-center">
+                    <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-600 mb-3"></i>
+                    <p class="text-sm font-bold text-slate-900">Generating Multiple-Choice Practice Quiz...</p>
+                    <p class="text-xs text-slate-500 mt-1">Creating 5 four-option MCQs with answer explanations from "${escapeHTML(mat.title)}".</p>
+                </div>
+            `;
+            lucide.createIcons();
+
+            const prompt = `Create 5 multiple-choice questions (each with exactly 4 options) to test a student's understanding of this study material titled "${mat.title}":
+
+${mat.text.slice(0, 20000)}`;
+
+            const schema = {
+                type: "ARRAY",
+                items: {
+                    type: "OBJECT",
+                    properties: {
+                        question: { type: "STRING" },
+                        options: { type: "ARRAY", items: { type: "STRING" } },
+                        correctIndex: { type: "INTEGER" },
+                        explanation: { type: "STRING" }
+                    },
+                    required: ["question", "options", "correctIndex", "explanation"]
+                }
+            };
+
+            try {
+                const rawJson = await callGeminiAPI({
+                    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                    systemInstruction: "Generate accurate 4-option MCQs grounded in the supplied study text. correctIndex must be 0, 1, 2, or 3.",
+                    responseSchema: schema
+                });
+
+                const questions = JSON.parse(rawJson).map(q => ({
+                    ...q,
+                    options: (q.options || []).slice(0, 4),
+                    correctIndex: Math.min(3, Math.max(0, Number(q.correctIndex) || 0))
+                }));
+
+                activeQuizData = { materialTitle: mat.title, questions };
+                userQuizSelections = {};
+                isQuizSubmitted = false;
+                renderQuizContainer();
+                showToast('Practice quiz ready!');
+            } catch (err) {
+                container.innerHTML = `<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">${escapeHTML(err.message)}</div>`;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i data-lucide="help-circle" class="w-4 h-4"></i><span>Generate New Quiz</span>`;
+                lucide.createIcons();
+            }
+        }
+
+        function selectQuizOption(qIndex, optIndex) {
+            if (isQuizSubmitted) return;
+            userQuizSelections[qIndex] = optIndex;
+            renderQuizContainer();
+        }
+
+        function submitQuizAnswers() {
+            if (!activeQuizData) return;
+            const total = activeQuizData.questions.length;
+            if (Object.keys(userQuizSelections).length < total) {
+                showToast('Please answer all questions before submitting!', 'info');
+                return;
+            }
+
+            let correct = 0;
+            activeQuizData.questions.forEach((q, idx) => {
+                if (userQuizSelections[idx] === q.correctIndex) correct++;
+            });
+
+            const pct = Math.round((correct / total) * 100);
+            isQuizSubmitted = true;
+            quizScores.push({
+                id: 'q_' + Date.now(),
+                title: activeQuizData.materialTitle,
+                score: pct,
+                correct,
+                total,
+                date: new Date().toLocaleDateString()
+            });
+            saveState();
+            renderAll();
+            logActivity('trophy', `Scored ${pct}% (${correct}/${total}) on "${activeQuizData.materialTitle}" quiz`);
+            showToast(`Quiz submitted! You scored ${pct}% (${correct}/${total}).`);
+        }
+
+        function retakeCurrentQuiz() {
+            userQuizSelections = {};
+            isQuizSubmitted = false;
+            renderQuizContainer();
+        }
+
+        function renderQuizContainer() {
+            const container = document.getElementById('quiz-container');
+            if (!activeQuizData || !activeQuizData.questions.length) {
+                container.innerHTML = `
+                    <div class="text-center py-12 px-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200">
+                        <i data-lucide="help-circle" class="w-9 h-9 text-blue-400 mx-auto mb-2"></i>
+                        <p class="text-sm font-semibold text-slate-700">Ready to test your knowledge?</p>
+                        <p class="text-xs text-slate-500 mt-1">Select a study material above and click <strong>Generate New Quiz</strong>.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            const questions = activeQuizData.questions;
+            let scoreBanner = '';
+            if (isQuizSubmitted) {
+                let correct = 0;
+                questions.forEach((q, idx) => { if (userQuizSelections[idx] === q.correctIndex) correct++; });
+                const pct = Math.round((correct / questions.length) * 100);
+                scoreBanner = `
+                    <div class="p-5 rounded-2xl bg-gradient-to-r from-blue-600 to-purple-600 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                        <div>
+                            <span class="text-xs font-bold uppercase tracking-wider text-blue-100">Quiz Results</span>
+                            <h3 class="font-display text-2xl font-extrabold mt-0.5">You Scored ${pct}% (${correct} / ${questions.length} Correct)</h3>
+                            <p class="text-xs text-blue-100 mt-1">Review the explanations below or retake the quiz to reinforce weak spots.</p>
+                        </div>
+                        <button onclick="retakeCurrentQuiz()" class="shrink-0 px-4 py-2.5 rounded-xl bg-white text-indigo-700 hover:bg-blue-50 text-xs font-bold shadow-sm flex items-center gap-1.5 self-start sm:self-center">
+                            <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Retake Quiz
+                        </button>
+                    </div>
+                `;
+            }
+
+            container.innerHTML = `
+                ${scoreBanner}
+                <div class="space-y-5">
+                    ${questions.map((q, qIdx) => {
+                        const chosen = userQuizSelections[qIdx];
+                        return `
+                            <div class="p-5 rounded-2xl border border-slate-200/80 bg-slate-50/40">
+                                <p class="font-bold text-sm sm:text-base text-slate-900 mb-3">${qIdx + 1}. ${escapeHTML(q.question)}</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    ${q.options.map((opt, oIdx) => {
+                                        let btnStyle = 'border-slate-200 bg-white hover:border-indigo-400 text-slate-700';
+                                        if (!isQuizSubmitted && chosen === oIdx) {
+                                            btnStyle = 'border-indigo-600 bg-indigo-50 text-indigo-900 font-semibold ring-2 ring-indigo-500/20';
+                                        } else if (isQuizSubmitted) {
+                                            if (oIdx === q.correctIndex) {
+                                                btnStyle = 'border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold';
+                                            } else if (chosen === oIdx && chosen !== q.correctIndex) {
+                                                btnStyle = 'border-rose-500 bg-rose-50 text-rose-900';
+                                            } else {
+                                                btnStyle = 'border-slate-200 bg-white/60 text-slate-400';
+                                            }
+                                        }
+                                        const letter = ['A', 'B', 'C', 'D'][oIdx] || '';
+                                        return `
+                                            <button type="button" onclick="selectQuizOption(${qIdx}, ${oIdx})" ${isQuizSubmitted ? 'disabled' : ''}
+                                                class="text-left p-3 rounded-xl border text-xs sm:text-sm transition-all flex items-start gap-2.5 ${btnStyle}">
+                                                <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">${letter}</span>
+                                                <span class="pt-0.5">${escapeHTML(opt)}</span>
+                                            </button>
+                                        `;
+                                    }).join('')}
+                                </div>
+                                ${isQuizSubmitted ? `
+                                    <div class="mt-3 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-slate-700">
+                                        <strong class="text-blue-800">Explanation:</strong> ${escapeHTML(q.explanation)}
+                                    </div>
+                                ` : ''}
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+                ${!isQuizSubmitted ? `
+                    <div class="mt-6 flex justify-end">
+                        <button onclick="submitQuizAnswers()" class="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 hover:opacity-95 text-white font-bold text-sm rounded-xl shadow-sm flex items-center gap-2">
+                            <i data-lucide="check-circle" class="w-4 h-4"></i> Submit Quiz & View Score
+                        </button>
+                    </div>
+                ` : ''}
+            `;
+            lucide.createIcons();
+        }
+
+        // ==================== AI FEATURE 4: CONTEXT-GROUNDED STUDY CHATBOT ====================
+        function formatChatText(text) {
+            let safe = escapeHTML(text);
+            safe = safe.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            safe = safe.replace(/\n/g, '<br>');
+            return safe;
+        }
+
+        function renderChatMessages() {
+            const feed = document.getElementById('chat-messages');
+            feed.innerHTML = chatMessages.map(msg => {
+                const isUser = msg.role === 'user';
+                return `
+                    <div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
+                        <div class="max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-2xs ${
+                            isUser
+                                ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-br-sm'
+                                : 'bg-white border border-slate-200/80 text-slate-800 rounded-bl-sm'
+                        }">
+                            ${formatChatText(msg.text)}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            feed.scrollTop = feed.scrollHeight;
+        }
+
+        function useQuickPrompt(text) {
+            document.getElementById('chat-input').value = text;
+            document.getElementById('chat-form').dispatchEvent(new Event('submit'));
+        }
+
+        function clearChatHistory() {
+            chatMessages = [{
+                role: 'model',
+                text: 'Chat cleared! Ask me any question about your currently selected study material.'
+            }];
+            saveState();
+            renderChatMessages();
+        }
+
+        document.getElementById('chat-form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const input = document.getElementById('chat-input');
+            const sendBtn = document.getElementById('chat-send-btn');
+            const userText = input.value.trim();
+            if (!userText) return;
+
+            const mat = getActiveMaterial();
+            if (!mat) {
+                showToast('Please upload or select a study material first!', 'error');
+                return;
+            }
+
+            chatMessages.push({ role: 'user', text: userText });
+            input.value = '';
+            renderChatMessages();
+
+            const feed = document.getElementById('chat-messages');
+            const typingId = 'typing_' + Date.now();
+            feed.insertAdjacentHTML('beforeend', `
+                <div id="${typingId}" class="flex justify-start">
+                    <div class="bg-white border border-slate-200/80 text-slate-500 rounded-2xl rounded-bl-sm px-4 py-3 text-xs font-medium flex items-center gap-2">
+                        <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-indigo-600"></i>
+                        <span>Reading "${escapeHTML(mat.title)}" and formulating answer...</span>
+                    </div>
+                </div>
+            `);
+            lucide.createIcons();
+            feed.scrollTop = feed.scrollHeight;
+            sendBtn.disabled = true;
+
+            const systemPrompt = `You are StudyMate AI, a helpful personal study assistant.
+STRICT GROUNDING RULES:
+1. Answer the student's question using ONLY the supplied study material below ("${mat.title}").
+2. Explain difficult concepts in simple, friendly student language and give clear examples where helpful.
+3. If the answer or topic is NOT present in the supplied study material, you MUST clearly state: "This information is not available in your selected study material (${mat.title})." Do NOT invent facts outside the source material.
+
+SUPPLIED STUDY MATERIAL:
+${mat.text.slice(0, 22000)}`;
+
+            const apiContents = chatMessages.slice(-8).map(m => ({
+                role: m.role === 'user' ? 'user' : 'model',
+                parts: [{ text: m.text }]
+            }));
+
+            try {
+                const reply = await callGeminiAPI({
+                    contents: apiContents,
+                    systemInstruction: systemPrompt
+                });
+                document.getElementById(typingId)?.remove();
+                chatMessages.push({ role: 'model', text: reply });
+                saveState();
+                renderChatMessages();
+            } catch (err) {
+                document.getElementById(typingId)?.remove();
+                chatMessages.push({
+                    role: 'model',
+                    text: `Connection error: ${err.message}. Verify your Gemini API configuration in settings.`
+                });
+                renderChatMessages();
+            } finally {
+                sendBtn.disabled = false;
+                input.focus();
+            }
+        });
+
+        // ==================== AI STUDY TIMETABLE PLANNER ====================
+        async function generateAiStudyPlan() {
+            const pending = assignments.filter(a => !a.completed);
+            const resultBox = document.getElementById('ai-planner-result');
+            const btn = document.getElementById('generate-ai-plan-btn');
+
+            if (pending.length === 0) {
+                showToast('Add at least one pending assignment first!', 'info');
+                return;
+            }
+
+            resultBox.classList.remove('hidden');
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Planning...</span>`;
+            resultBox.innerHTML = `<p class="text-xs font-medium text-indigo-700">Optimizing weekly study slots around ${pending.length} pending deadline(s)...</p>`;
+            lucide.createIcons();
+
+            const prompt = `Today is ${getTodayDayName()}, ${new Date().toISOString().split('T')[0]}.
+Pending assignments: ${JSON.stringify(pending)}
+Create 4 to 5 focused study blocks across the week (24h HH:MM format) to complete these tasks on time.`;
+
+            const schema = {
+                type: "OBJECT",
+                properties: {
+                    strategySummary: { type: "STRING" },
+                    blocks: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                day: { type: "STRING", enum: DAYS_ORDER },
+                                subject: { type: "STRING" },
+                                start: { type: "STRING" },
+                                end: { type: "STRING" },
+                                tag: { type: "STRING", enum: ["Deep Focus", "Lecture Review", "Exam Prep", "Lab / Practice"] }
+                            },
+                            required: ["day", "subject", "start", "end", "tag"]
+                        }
+                    }
+                },
+                required: ["strategySummary", "blocks"]
+            };
+
+            try {
+                const rawJson = await callGeminiAPI({
+                    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                    responseSchema: schema
+                });
+                const parsed = JSON.parse(rawJson);
+                latestAiGeneratedSchedule = parsed.blocks || [];
+                resultBox.innerHTML = `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p class="text-xs sm:text-sm text-slate-700"><strong>AI Strategy:</strong> ${escapeHTML(parsed.strategySummary)}</p>
+                        <button onclick="applyAiScheduleToTimetable()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shrink-0">
+                            Import All ${latestAiGeneratedSchedule.length} Blocks
+                        </button>
+                    </div>
+                `;
+            } catch (err) {
+                resultBox.innerHTML = `<p class="text-xs text-rose-600">${escapeHTML(err.message)}</p>`;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i data-lucide="wand-2" class="w-4 h-4"></i><span>Generate Smart Schedule</span>`;
+                lucide.createIcons();
+            }
+        }
+
+        function applyAiScheduleToTimetable() {
+            latestAiGeneratedSchedule.forEach((b, idx) => {
+                timetable.push({ id: 'tt_' + Date.now() + '_' + idx, ...b });
+            });
+            saveState();
+            renderAll();
+            showToast(`Imported ${latestAiGeneratedSchedule.length} study blocks!`);
+        }
+
+        // ==================== RENDERING & UI SYNC ====================
+        function syncMaterialSelectors() {
+            const selectors = [
+                'global-material-select',
+                'notes-material-select',
+                'flashcards-material-select',
+                'quiz-material-select',
+                'chat-material-select'
+            ];
+            selectors.forEach(selId => {
+                const el = document.getElementById(selId);
+                if (!el) return;
+                if (materials.length === 0) {
+                    el.innerHTML = `<option value="">No materials uploaded</option>`;
+                    return;
+                }
+                el.innerHTML = materials.map(m =>
+                    `<option value="${m.id}" ${m.id === activeMaterialId ? 'selected' : ''}>[${m.type}] ${escapeHTML(m.title)}</option>`
+                ).join('');
+            });
+        }
+
+        function renderMaterialsLibrary() {
+            const list = document.getElementById('materials-library-list');
+            if (!materials.length) {
+                list.innerHTML = `<p class="text-xs text-slate-400 italic py-4 text-center">No study materials uploaded yet.</p>`;
+                return;
+            }
+            list.innerHTML = materials.map(m => {
+                const isSelected = m.id === activeMaterialId;
+                return `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border ${isSelected ? 'border-indigo-400 bg-indigo-50/30' : 'border-slate-200/80 bg-slate-50/40'}">
+                        <div class="flex items-start gap-3">
+                            <div class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold shrink-0">${escapeHTML(m.type)}</div>
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h4 class="font-bold text-sm text-slate-900">${escapeHTML(m.title)}</h4>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHTML(m.status)}</span>
+                                    ${isSelected ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white">Active</span>' : ''}
+                                </div>
+                                <p class="text-xs text-slate-500 mt-1">${m.text.length.toLocaleString()} extracted characters &bull; Added ${m.createdAt}</p>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button onclick="previewMaterialText('${m.id}')" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+                                View Text
+                            </button>
+                            <button onclick="setActiveMaterial('${m.id}'); switchTab('notes');" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold">
+                                AI Notes
+                            </button>
+                            <button onclick="deleteMaterial('${m.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderActivities() {
+            const list = document.getElementById('recent-activities-list');
+            if (!activities.length) {
+                list.innerHTML = `<p class="text-xs text-slate-400">No recent activities recorded.</p>`;
+                return;
+            }
+            list.innerHTML = activities.slice(0, 5).map(act => `
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-slate-50/70 border border-slate-100">
+                    <div class="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 shrink-0 mt-0.5">
+                        <i data-lucide="${escapeHTML(act.icon)}" class="w-3.5 h-3.5"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs font-medium text-slate-800 leading-snug">${escapeHTML(act.text)}</p>
+                        <span class="text-[10px] text-slate-400">${escapeHTML(act.time)}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderStats() {
+            const totalNotes = Object.values(notesStore).reduce((acc, obj) => acc + Object.keys(obj).length, 0);
+            const totalFlashcards = Object.values(flashcardsStore).reduce((acc, arr) => acc + arr.length, 0);
+            const avgQuiz = quizScores.length
+                ? Math.round(quizScores.reduce((sum, q) => sum + q.score, 0) / quizScores.length) + '%'
+                : '—';
+
+            document.getElementById('stat-materials').textContent = materials.length;
+            document.getElementById('badge-materials').textContent = materials.length;
+            document.getElementById('stat-notes').textContent = totalNotes;
+            document.getElementById('badge-notes').textContent = totalNotes;
+            document.getElementById('stat-flashcards').textContent = totalFlashcards;
+            document.getElementById('badge-flashcards').textContent = totalFlashcards;
+            document.getElementById('stat-quiz-score').textContent = avgQuiz;
+            document.getElementById('stat-quiz-attempts').textContent = `${quizScores.length} quiz${quizScores.length === 1 ? '' : 'zes'} completed`;
+            document.getElementById('stat-streak').textContent = streakData.count;
+
+            const pending = assignments.filter(a => !a.completed);
+            document.getElementById('nav-badge-pending').textContent = pending.length;
+        }
+
+        function renderAssignmentCard(item, isCompact = false) {
+            const status = getDeadlineStatus(item.dueDate);
+            return `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/40">
+                    <div class="flex items-start gap-3">
+                        <button onclick="toggleCompleteAssignment('${item.id}')" class="mt-0.5 w-5 h-5 rounded-md border-2 border-slate-300 hover:border-emerald-500 flex items-center justify-center text-transparent hover:text-emerald-600 shrink-0">
+                            <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h4 class="font-semibold text-slate-900 text-sm">${escapeHTML(item.title)}</h4>
+                                ${getPriorityBadge(item.priority)}
+                            </div>
+                            <p class="text-xs text-slate-500 mt-0.5">${escapeHTML(item.subject)} &bull; ${formatDisplayDate(item.dueDate)}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 pl-8 sm:pl-0">
+                        <span class="px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${status.badgeClass}">${status.label}</span>
+                        <button onclick="toggleCompleteAssignment('${item.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Done</button>
+                        ${!isCompact ? `<button onclick="deleteAssignment('${item.id}')" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderDeadlines() {
+            const pendingSorted = assignments.filter(a => !a.completed).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+            const dashContainer = document.getElementById('dashboard-deadlines-list');
+            dashContainer.innerHTML = pendingSorted.length
+                ? pendingSorted.slice(0, 3).map(i => renderAssignmentCard(i, true)).join('')
+                : `<p class="text-xs text-slate-400 text-center py-6">No pending deadlines! Add one on the left.</p>`;
+
+            const filterVal = document.getElementById('filter-priority').value;
+            const filtered = filterVal === 'ALL' ? pendingSorted : pendingSorted.filter(a => a.priority === filterVal);
+            document.getElementById('full-deadlines-list').innerHTML = filtered.length
+                ? filtered.map(i => renderAssignmentCard(i, false)).join('')
+                : `<p class="text-xs text-slate-400 text-center py-8">No matching deadlines found.</p>`;
+        }
+
+        function renderCompleted() {
+            const completedList = assignments.filter(a => a.completed);
+            document.getElementById('completed-list').innerHTML = completedList.length
+                ? completedList.map(item => `
+                    <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200/70 bg-emerald-50/20">
+                        <div>
+                            <h4 class="font-semibold text-slate-500 line-through text-sm">${escapeHTML(item.title)}</h4>
+                            <p class="text-xs text-slate-400">${escapeHTML(item.subject)} &bull; Finished ${item.completedAt || ''}</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="toggleCompleteAssignment('${item.id}')" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700">Restore</button>
+                            <button onclick="deleteAssignment('${item.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-semibold">Delete</button>
+                        </div>
+                    </div>
+                `).join('')
+                : `<p class="text-xs text-slate-400 text-center py-8">No completed assignments yet.</p>`;
+        }
+
+        function renderTimetable() {
+            const todayName = getTodayDayName();
+            document.getElementById('today-day-label').textContent = `Scheduled study blocks for ${todayName}`;
+            const todayBlocks = timetable.filter(t => t.day === todayName).sort((a, b) => a.start.localeCompare(b.start));
+
+            document.getElementById('dashboard-timetable-list').innerHTML = todayBlocks.length
+                ? todayBlocks.map(b => `
+                    <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                        <div class="flex items-center gap-3">
+                            <span class="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-700 text-xs font-bold">${formatTime12Hr(b.start)}</span>
+                            <span class="text-sm font-semibold text-slate-800">${escapeHTML(b.subject)}</span>
+                        </div>
+                        <span class="text-xs px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">${escapeHTML(b.tag)}</span>
+                    </div>
+                `).join('')
+                : `<p class="text-xs text-slate-400 text-center py-5">No study sessions scheduled for ${todayName}.</p>`;
+
+            const daysToRender = selectedTimetableDay === 'ALL' ? DAYS_ORDER : [selectedTimetableDay];
+            let html = '';
+            daysToRender.forEach(day => {
+                const dayBlocks = timetable.filter(t => t.day === day).sort((a, b) => a.start.localeCompare(b.start));
+                if (selectedTimetableDay === 'ALL' && !dayBlocks.length) return;
+                html += `
+                    <div class="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4">
+                        <h4 class="font-bold text-sm text-slate-900 mb-2">${day}</h4>
+                        <div class="space-y-2">
+                            ${dayBlocks.length ? dayBlocks.map(b => `
+                                <div class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200/80">
+                                    <div class="flex items-center gap-3">
+                                        <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg">${formatTime12Hr(b.start)} - ${formatTime12Hr(b.end)}</span>
+                                        <span class="font-semibold text-sm text-slate-800">${escapeHTML(b.subject)}</span>
+                                    </div>
+                                    <button onclick="deleteStudyBlock('${b.id}')" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+                                </div>
+                            `).join('') : `<p class="text-xs text-slate-400 italic">No sessions planned.</p>`}
+                        </div>
+                    </div>
+                `;
+            });
+            document.getElementById('timetable-container').innerHTML = html || `<p class="text-xs text-slate-400 text-center py-8">Your timetable is empty.</p>`;
+        }
+
+        // ==================== UTILITIES, MODALS & CRUD LISTENERS ====================
+        function escapeHTML(str) {
+            const div = document.createElement('div');
+            div.textContent = str == null ? '' : String(str);
+            return div.innerHTML;
+        }
+
+        function getDeadlineStatus(dueDateStr) {
+            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const [y, m, d] = dueDateStr.split('-').map(Number);
+            const due = new Date(y, m - 1, d); due.setHours(0, 0, 0, 0);
+            const diff = Math.round((due - today) / 86400000);
+            if (diff < 0) return { label: `Overdue ${Math.abs(diff)}d`, badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' };
+            if (diff === 0) return { label: 'Due Today', badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' };
+            if (diff === 1) return { label: 'Due Tomorrow', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' };
+            return { label: `In ${diff}d`, badgeClass: 'bg-slate-100 text-slate-600 border-slate-200' };
+        }
+
+        function getPriorityBadge(priority) {
+            const styles = { High: 'bg-rose-50 text-rose-700 border-rose-200', Medium: 'bg-amber-50 text-amber-700 border-amber-200', Low: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+            return `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full border ${styles[priority] || styles.Medium}">${escapeHTML(priority)}</span>`;
+        }
+
+        function formatDisplayDate(dateStr) {
+            if (!dateStr) return '';
+            const [y, m, d] = dateStr.split('-').map(Number);
+            return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+
+        function formatTime12Hr(time24) {
+            if (!time24 || !time24.includes(':')) return time24 || '';
+            const [hStr, mStr] = time24.split(':');
+            let h = parseInt(hStr, 10);
+            const ampm = h >= 12 ? 'PM' : 'AM';
+            h = h % 12 || 12;
+            return `${h}:${mStr} ${ampm}`;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = { success: 'bg-slate-900 text-white', error: 'bg-rose-600 text-white', info: 'bg-indigo-600 text-white' };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.success}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3400);
+        }
+
+        function openConfirmModal({ title, message, confirmText = 'Confirm', onConfirm }) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            const confirmBtn = document.getElementById('modal-confirm');
+            confirmBtn.textContent = confirmText;
+            const close = () => { modal.classList.add('hidden'); modal.classList.remove('flex'); };
+            document.getElementById('modal-cancel').onclick = close;
+            confirmBtn.onclick = () => { close(); onConfirm && onConfirm(); };
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(sec => sec.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`)?.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tabId;
+                btn.className = active
+                    ? 'nav-btn active w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-sm'
+                    : 'nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100/80 transition-all';
+            });
+
+            document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tabId;
+                btn.className = active
+                    ? 'mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white whitespace-nowrap'
+                    : 'mobile-nav-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 whitespace-nowrap';
+            });
+            lucide.createIcons();
+        }
+
+        function openAddAssignmentFocus() {
+            switchTab('dashboard');
+            document.getElementById('add-assignment-card')?.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        document.getElementById('assignment-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const title = document.getElementById('assign-title').value.trim();
+            const subject = document.getElementById('assign-subject').value.trim();
+            const dueDate = document.getElementById('assign-date').value;
+            const priority = document.querySelector('input[name="priority"]:checked')?.value || 'Medium';
+            if (!title || !subject || !dueDate) return;
+            assignments.push({ id: 'a_' + Date.now(), title, subject, dueDate, priority, completed: false, completedAt: null });
+            saveState();
+            renderAll();
+            this.reset();
+            document.getElementById('assign-date').value = getOffsetDateString(2);
+            showToast(`Added "${title}"!`);
+        });
+
+        function toggleCompleteAssignment(id) {
+            const item = assignments.find(a => a.id === id);
+            if (!item) return;
+            item.completed = !item.completed;
+            item.completedAt = item.completed ? new Date().toLocaleDateString() : null;
+            saveState();
+            renderAll();
+        }
+
+        function deleteAssignment(id) {
+            assignments = assignments.filter(a => a.id !== id);
+            saveState();
+            renderAll();
+        }
+
+        function confirmClearCompleted() {
+            assignments = assignments.filter(a => !a.completed);
+            saveState();
+            renderAll();
+            showToast('Cleared completed assignments.', 'info');
+        }
+
+        document.getElementById('timetable-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const day = document.getElementById('study-day').value;
+            const subject = document.getElementById('study-subject').value.trim();
+            const start = document.getElementById('study-start').value;
+            const end = document.getElementById('study-end').value;
+            const tag = document.getElementById('study-tag').value;
+            if (!subject || start >= end) {
+                showToast('Please enter a valid subject and end time after start time.', 'error');
+                return;
+            }
+            timetable.push({ id: 'tt_' + Date.now(), day, subject, start, end, tag });
+            saveState();
+            renderAll();
+            document.getElementById('study-subject').value = '';
+            showToast(`Added "${subject}" to ${day}!`);
+        });
+
+        function deleteStudyBlock(id) {
+            timetable = timetable.filter(t => t.id !== id);
+            saveState();
+            renderAll();
+        }
+
+        function setTimetableDayFilter(day) {
+            selectedTimetableDay = day;
+            document.querySelectorAll('.day-pill').forEach(p => {
+                const active = p.dataset.day === day;
+                p.className = active
+                    ? 'day-pill active px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white whitespace-nowrap'
+                    : 'day-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 whitespace-nowrap';
+            });
+            renderTimetable();
+            lucide.createIcons();
+        }
+
+        function logStudyDay() {
+            const todayStr = new Date().toISOString().split('T')[0];
+            if (streakData.lastCheckIn === todayStr) {
+                showToast('Already checked in today!', 'info');
+                return;
+            }
+            streakData.count += 1;
+            streakData.lastCheckIn = todayStr;
+            saveState();
+            renderStats();
+            showToast(`Study streak updated to ${streakData.count} days!`);
+        }
+
+        function copyCodeBlock(elId) {
+            const text = document.getElementById(elId)?.textContent || '';
+            navigator.clipboard.writeText(text);
+            showToast('Configuration snippet copied!');
+        }
+
+        function downloadDeploymentBundle() {
+            const readme = `# StudyMate AI — Your Personal Smart Study Assistant
+
+## Project Structure for GitHub & Vercel
+\`\`\`
+studymate-ai/
+├── api/
+│   └── gemini.js          # Serverless backend proxy (keeps GEMINI_API_KEY secret)
+├── public/
+│   └── index.html         # Complete StudyMate AI frontend application
+├── package.json
+├── .gitignore
+└── README.md
+\`\`\`
+
+## Running Locally on Windows
+1. Install Node.js (v18 or higher) from https://nodejs.org/
+2. Open PowerShell inside the project folder and create \`.env.local\`:
+   \`\`\`
+   GEMINI_API_KEY=your_google_ai_studio_api_key_here
+   \`\`\`
+3. Start the local full-stack dev server:
+   \`\`\`powershell
+   npx vercel dev
+   \`\`\`
+4. Open http://localhost:3000 in your browser.
+
+## Deploying to GitHub & Vercel
+1. Initialize Git and push to GitHub (ensure \`.env.local\` is listed in \`.gitignore\`):
+   \`\`\`powershell
+   git init
+   git add .
+   git commit -m "Initial StudyMate AI commit"
+   git branch -M main
+   git remote add origin https://github.com/YOUR_USERNAME/studymate-ai.git
+   git push -u origin main
+   \`\`\`
+2. Log in to https://vercel.com, click **Add New → Project**, and import your GitHub repository.
+3. Under **Environment Variables**, add:
+   - Name: \`GEMINI_API_KEY\`
+   - Value: Your Google AI Studio API Key
+4. Click **Deploy**.
+`;
+            const blob = new Blob([readme], { type: 'text/markdown;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'README_StudyMate_AI_Deployment.md';
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Downloaded README_StudyMate_AI_Deployment.md!');
+        }
+
+        function resetDemoData() {
+            openConfirmModal({
+                title: 'Restore Sample Data',
+                message: 'Reset study materials, assignments, and timetable to starter defaults?',
+                confirmText: 'Restore',
+                onConfirm: () => {
+                    materials = getDefaultMaterials();
+                    activeMaterialId = materials[0].id;
+                    assignments = getDefaultAssignments();
+                    timetable = getDefaultTimetable();
+                    saveState();
+                    renderAll();
+                    showToast('Starter data restored!');
+                }
+            });
+        }
+
+        function renderAll() {
+            syncMaterialSelectors();
+            renderStats();
+            renderMaterialsLibrary();
+            renderNotesArea();
+            renderFlashcardsStage();
+            renderQuizContainer();
+            renderChatMessages();
+            renderActivities();
+            renderDeadlines();
+            renderCompleted();
+            renderTimetable();
+            lucide.createIcons();
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('current-date-display').textContent = new Date().toLocaleDateString('en-US', {
+                weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+            });
+            document.getElementById('assign-date').value = getOffsetDateString(2);
+            document.getElementById('study-day').value = getTodayDayName();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
